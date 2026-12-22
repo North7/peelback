@@ -29,8 +29,10 @@ function dequant(buf, off, g) {
   return out;
 }
 import IN_META from './sk/inner.json';
-import {refine, tireGeo, tireMat, splitParts} from '../kit/geo.js';
+import {refine, tireGeo, tireMat, splitParts, cutX} from '../kit/geo.js';
 import {doorInner} from './door.js';
+import {hoodInner, hoodLiner} from './hood.js';
+import {gateInner, gateOpening} from './gate.js';
 import CAR_IMG from '../kit/img/car.webp';
 
 export const SCALE = 2;
@@ -41,6 +43,7 @@ export const AX_R = SK_META.AX_R;
 export const R_TIRE = SK_META.R; // 255/45R19
 const TRACK = 0.818; // 輪距 1,636 mm
 export const FLOOR = 0.44;
+const FRUNK = [1.88, 0.55, 0.94, 0.12], FRUNK_Y = 0.765; // 前車廂置物槽的上口：[中心 x, 前後長, 左右寬, 圓角]、高度
 
 const COL = {paint: '#8e9297', black: '#121315', glass: '#0d1216', tire: '#1b1c1e', rim: '#c8ccd1', seat: '#e8e4dc', alu: '#b9bdc2', chassis: '#2f3236'};
 const mat = {
@@ -880,6 +883,13 @@ export function buildCar() {
     // TESLA 的字、尾燈靠中間的那一段、右下角的 DUAL MOTOR：都在尾門上
     move('body', 'liftgate', ['material', 'back_red_Light'], (b) => b.max.x < -2.07 && b.min.x < -2.09 && b.max.y < 1.14 && b.min.y > 1 && Math.abs(mid(b, 'z')) < 0.78);
     move('body', 'liftgate', ['chrome'], (b) => b.max.x < -2.15 && b.min.y > 1.04 && b.max.y < 1.07);
+    // 後窗四周的框：是尾門的一部分；後座後面的置物板：原本一直伸到車尾，尾門打開會有一塊板擋在開口，切到開口裡面
+    move('body', 'liftgate', ['black_base'], (b) => b.min.x < -2.1 && b.min.y > 1.25 && b.max.z - b.min.z > 1);
+    move('body', 'shelf', ['black_base'], (b) => b.min.x < -2.1 && b.min.y > 1.15 && b.max.y < 1.25 && b.max.z - b.min.z > 1);
+    for (const o of shell.shelf || []) {
+      o.geometry = cutX(o.geometry, -1.98).hi;
+      shell.body.push(o);
+    }
     move('rear', 'liftgate', ['black', 'black_base', 'black_reflection', 'Material_2125767099', 'chrome'], (b) => b.min.y > 0.7 && b.max.y - b.min.y < 0.04 && b.max.x < -1.95);
     for (const [k, s] of [['R', 1], ['L', -1]]) {
       // 前門的玻璃和窗框：跟著前門開
@@ -934,6 +944,13 @@ export function buildCar() {
         list.push(mesh(g, mat.chrome()));
       }
     }
+    // 前蓋背面的內板，和蓋子下面一整圈的黑色蓋板（car/hood.js）：蓋板裝在車身上，拆開車身才看得到下面的避震器
+    {
+      const skin = list[0];
+      const yAt = (x, z) => hit([skin], [x, 3, z], [0, -1, 0])?.p.y ?? b.max.y;
+      list.push(...hoodInner(yAt, {mesh}));
+      (shell.body ||= []).push(...hoodLiner(FRUNK, FRUNK_Y, yAt, {mesh, merge, rbox, paint: skin.material}));
+    }
     const pg = pivoted(list, new THREE.Vector3(b.min.x, b.max.y - 0.01, 0));
     open.hood = pg;
     piece('hood', [pg], [0.35, 1.3, 0], 1);
@@ -968,6 +985,7 @@ export function buildCar() {
     const spill = glowMat('#ff2414', 'tail', 2.6, spillTex());
     list.push(spillGlow(list.filter((o) => !o.material.transparent), -0.66, 0.66, 1.098, 1.0, spill));
     for (const s2 of [1, -1]) list.push(spillGlow([...(shell.body || []), ...(shell.rear || []), ...list].filter((o) => !o.material.transparent), s2 * 0.6, s2 * 0.8, 1.095, 1.0, spill));
+    list.push(...gateInner({mesh, merge, rbox})); // 內板（car/gate.js）
     const pg = pivoted(list, new THREE.Vector3(b.max.x - 0.02, b.max.y - 0.01, 0));
     open.gate = pg;
     piece('liftgate', [pg], [-1.0, 1.4, 0], 1);
@@ -988,6 +1006,7 @@ export function buildCar() {
     }
     (shell.body ||= []).push(mesh(merge(g), mat.plastic('#17181a', 0.8)));
   }
+  (shell.body ||= []).push(...gateOpening({mesh, paint: shell.doorFR[0].material})); // 尾門開口兩側的收邊
   piece('body', shell.body || [], [0, 1.35, 0], 2);
 
   // ================= 第二層：車子裡面 =================
@@ -1122,7 +1141,7 @@ export function buildCar() {
   {
     // 前車廂（frunk）：深的塑膠槽，上口寬、往下收窄；117 公升，大約 91 公分寬、35–43 公分深（車主量的）
     // 後面斜的牆讓開前馬達；底下的熱泵在槽的下面
-    const g = [tubGeo([1.88, 0.55, 0.94, 0.12], [1.935, 0.3, 0.8, 0.08], 0.47, 0.765)];
+    const g = [tubGeo(FRUNK, [1.935, 0.3, 0.62, 0.08], 0.47, FRUNK_Y)];
     for (const z of [-0.2, 0, 0.2]) g.push(span([1.81, 0.47, z - 0.012], [2.06, 0.482, z + 0.012], 0.005)); // 底下幾條凸起的筋
     piece('frunk', [mesh(merge(g), new THREE.MeshStandardMaterial({color: '#1f2023', roughness: 0.85, side: THREE.DoubleSide}))], [1.1, 0.9, -0.9], 3);
   }
