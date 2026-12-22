@@ -73,6 +73,8 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 
 尺寸、引擎、車隊數量：zh.wikiversity.org「臺北客運」使用車種（固亞 108 台、弘鉅 79 台，累計登記）。
 車高、車內零件位置是估計或照一般後置引擎低地板公車簡化的。
+企鵝站的地方（地面、海、天空、遠山，還有照著牠的光）全部在 `penguin/env.js` 用著色器即時算，每一種地方一組顏色；腳邊的石頭、草、冰塊和寶寶的家在 `penguin/scene.js`。剝開、下水、比身高時環境會淡掉，回到乾淨的底色。
+
 企鵝的數字和來源寫在 `penguin/data.js` 最上面（2026-12-22 逐條查證）。另外五種的數字、來源、不一樣的介紹在 `penguin/kinds.js`。
 
 五種企鵝和皇帝共用骨頭、內臟、羽片位置：身材比例在 `penguin/species.js`（網頁裡照比例變形），花紋、嘴型、腳色在 `tools/penguin_tones.py`，改了之後各跑一次 `Blender -b --python-exit-code 1 -P tools/penguin_species.py -- penguin/sk king`（king／gentoo／adelie／african／little，約 30 秒）輸出 `penguin/sk/<種類>/`；選到哪一種才下載哪一種。腳下的地和巢在 `penguin/scene.js`。換種類時從現在這隻逐點變成下一隻（`model.js` 的 `morphTo／morphStep／morphEnd`），高矮照真實比例，換矮的先縮小再拉近、換高的先退遠再長高（`vehicle.js` 的 `stepKind`）。如果重跑了 `penguin_export.py`，五種都要重跑（羽片順序要對得上）。

@@ -3,6 +3,7 @@ import {buildPenguin, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {ORDER, KINDS, FACTS} from './kinds.js';
 import {makePlace} from './scene.js';
+import {makeEnv} from './env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
 
 export const PENGUIN_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.8c-2.6 0-4.1 1.9-4.1 4.4 0 1.7-.5 2.9-1.3 4.6-.8 1.6-1.1 3-1.1 4.3 0 3 2.7 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-1.3-.300-2.7-1.1-4.3-.8-1.7-1.3-2.9-1.3-4.6 0-2.5-1.5-4.4-4.1-4.4z"/><path d="M12 10c-2.3 1.3-3.3 3.4-3.3 5.8 0 2 1.3 3.2 3.3 3.2s3.3-1.2 3.3-3.2c0-2.4-1-4.5-3.3-5.8z"/><path d="M10.8 6.9h2.4L12 8.6z"/></svg>';
@@ -186,6 +187,13 @@ export default {
     const place = makePlace();
     scene.add(place.root);
     place.set(K.land, K.nest);
+    // 一整片地、海和天空；矮的企鵝離地近，看到的沙子、石頭就比較大
+    const env = makeEnv(), zoomOf = () => Math.min(2.2, (122 / K.cm) ** 0.7);
+    scene.add(env.root);
+    env.set(K.land, zoomOf());
+    env.mix(1);
+    scene.environment = env.lightMap(ctx.renderer, K.land);
+    const sunDir = new THREE.Vector3(7, 12, -7).normalize();
 
     // ---- 換一種：六顆按鈕，手機可以左右滑 ----
     $('#extraTop').innerHTML = `<div class="vrow kinds"><div class="variant" id="variant" role="group"><span class="seg-ind"></span>${ORDER.map((id) => `<button data-v="${id}"${id === 'emperor' ? ' class="on"' : ''}><span></span></button>`).join('')}</div></div>`;
@@ -239,7 +247,10 @@ export default {
       if (id === S.variant) return;
       K = KINDS[id];
       S.variant = id;
+      F.yaw = F.yawT = 0;
+      model.setBend(F.bend, F.wingIn, 0);
       model.morphTo(id, B, F.wingIn);
+      env.set(K.land, zoomOf());
       F.bend = 0;
       F.wingRest = false;
       const far = Math.min(1, Math.abs(Math.log(r)) / 1.1);
@@ -259,6 +270,7 @@ export default {
     const newGround = () => {
       if (F.mo.set) return;
       F.mo.set = true;
+      scene.environment = env.lightMap(ctx.renderer, K.land);
       place.set(K.land, K.nest);
     };
     const endKind = () => {
@@ -268,6 +280,7 @@ export default {
       model.root.scale.setScalar(4);
       place.root.scale.setScalar(1);
       F.ground = 1;
+      env.mix(1);
       F.mo = null;
     };
     const stepKind = (dt) => {
@@ -277,6 +290,7 @@ export default {
       const fly = smooth(clamp01((m.t - flyAt) / m.fly)), e = smooth(clamp01((m.t - morphAt) / m.morph));
       const at = (k) => m.r ** k; // 照倍率走，大小變化才平均
       model.morphStep(e);
+      env.mix(e);
       if (e >= 0.5) newGround();
       model.root.scale.setScalar(4 * (m.grow ? at(fly - e) : at(e - fly)));
       place.root.scale.setScalar(m.grow ? (m.set ? 1 : at(fly)) : m.set ? at(1 - fly) : 1);
@@ -559,7 +573,21 @@ export default {
         if (ex > 0.02 && S.layer) bT = 0;
         F.bend = Math.abs(bT - F.bend) < 0.003 ? bT : approach(F.bend, bT, S.layer ? 9 : 2.6, dt);
         if (F.mo) F.bend = 0;
-        model.setBend(F.bend, seeIn);
+        // 站著的時候：偶爾轉頭看看旁邊、眨眼、胸口跟著呼吸
+        const calm = !F.mo && !seeIn && !F.tall && k < 0.02 && !chickOn && wob;
+        F.lookT = (F.lookT ?? 3) - dt;
+        if (F.lookT < 0) {
+          F.yawT = Math.abs(F.yawT || 0) > 0.05 && Math.random() < 0.6 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.45);
+          F.lookT = 2.2 + Math.random() * 3.6;
+        }
+        const yT = calm ? F.yawT || 0 : 0;
+        F.yaw = Math.abs(yT - (F.yaw || 0)) < 0.004 ? yT : approach(F.yaw || 0, yT, 5, dt);
+        model.setBend(F.bend, seeIn, F.yaw);
+        F.blinkT = (F.blinkT ?? 2) - dt;
+        if (F.blinkT < -0.24) F.blinkT = 2 + Math.random() * 4;
+        model.uBlink.value = F.blinkT < 0 && wob ? Math.sin((Math.PI * -F.blinkT) / 0.24) : 0;
+        const breath = 1 + 0.007 * Math.sin(F.t * 1.9) * wob * flat * (1 - k);
+        model.att.scale.set(breath, 1, breath);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;
         // 寶寶：住巢裡、地洞口的站在大人腳前面的地上，不踩在腳上
@@ -597,14 +625,16 @@ export default {
         F.wet = tk > 0.001;
         ctx.ground.position.y = -3 * tk * tk;
         ctx.shade.position.y = 0.001 - 3 * tk * tk;
-        ctx.shadeMat.opacity *= 1 - tk;
+        ctx.shadeMat.opacity *= (1 - tk) * (1 + 1.1 * (F.envK ?? 1) * (1 - clamp01(ex * 4))); // 太陽底下，影子要清楚
         auroraM.uniforms.uK.value = smooth(S.nightK || 0) * (1 - tk);
         auroraM.uniforms.uT.value = F.t;
         moon.intensity = 1.5 * smooth(S.nightK || 0) * (1 - 0.6 * tk * dk);
         glow.intensity = 0.7 * auroraM.uniforms.uK.value;
         F.aurora = approach(F.aurora, K.aurora ? 1 : 0, 3, dt);
         auroraM.uniforms.uK.value *= F.aurora;
-        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1) * (F.ground ?? 1), F.nest * flat * (1 - tk), smooth(S.nightK || 0));
+        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1) * (F.ground ?? 1), F.nest * flat * (1 - tk));
+        F.envK = approach(F.envK ?? 1, F.tall ? 0 : 1, 6, dt);
+        env.update({k: (1 - clamp01(ex * 4)) * (1 - clamp01(tk * 1.6)) * F.envK, night: smooth(S.nightK || 0), t: still.matches ? 0 : F.t, camera: ctx.camera, dolly: F.mo ? model.root.scale.x / 4 : 1, sun: sunDir});
         aurora.visible = auroraM.uniforms.uK.value > 0.01;
         sea.visible = tk > 0.02;
         if (sea.visible) {

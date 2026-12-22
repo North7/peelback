@@ -1,60 +1,9 @@
-// 腳下的地方（冰、碎石、雪、沙灘、沙丘）和寶寶的家（石頭巢、地洞）。全部用程式做，單位是場景單位（1 公尺＝4）。
+// 腳邊的東西（冰塊、石頭、草）和寶寶的家（石頭巢、地洞）。全部用程式做，單位是場景單位（1 公尺＝4）。
 import * as THREE from 'three';
 
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), C = new THREE.Color();
 
-/** 一塊圓圓的地，邊緣慢慢淡掉 */
-function patch(cols, r, seed, more) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const g = c.getContext('2d'), rnd = rng(seed);
-  g.fillStyle = cols[0];
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 9000; i++) {
-    g.globalAlpha = 0.10 + rnd() * 0.25;
-    g.fillStyle = cols[1 + ((rnd() * (cols.length - 1)) | 0)];
-    g.beginPath();
-    g.arc(rnd() * 512, rnd() * 512, 0.6 + rnd() * 1.6, 0, 7);
-    g.fill();
-  }
-  more?.(g, rnd);
-  g.globalAlpha = 1;
-  g.globalCompositeOperation = 'destination-in';
-  const gr = g.createRadialGradient(256, 256, 60, 256, 256, 256);
-  gr.addColorStop(0, 'rgba(0,0,0,1)');
-  gr.addColorStop(0.5, 'rgba(0,0,0,.8)');
-  gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 512, 512);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({map: t, roughness: 1, transparent: true, depthWrite: false}));
-  m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.0006;
-  m.renderOrder = -2;
-  m.receiveShadow = true;
-  m.userData.noAO = true;
-  return m;
-}
-/** 冰上的裂縫：彎彎曲曲的細線，旁邊亮一點 */
-function cracks(g, rnd) {
-  g.lineJoin = 'round';
-  for (let i = 0; i < 9; i++) {
-    let x = rnd() * 512, y = rnd() * 512, a = rnd() * 6.283;
-    const pts = [[x, y]];
-    for (let k = 0; k < 14; k++) (a += (rnd() - 0.5) * 0.9), (x += Math.cos(a) * 20), (y += Math.sin(a) * 20), pts.push([x, y]);
-    for (const [c, w, o, d] of [['#ffffff', 3.2, 0.7, 1.4], ['#86b4cc', 1.3, 0.75, 0]]) {
-      g.globalAlpha = o;
-      g.strokeStyle = c;
-      g.lineWidth = w;
-      g.beginPath();
-      pts.forEach(([u, v], k) => g[k ? 'lineTo' : 'moveTo'](u + d, v + d));
-      g.stroke();
-    }
-  }
-}
 /** 一塊翹起來的冰：有稜有角 */
 function floe(x, z, r, h, seed) {
   const rnd = rng(seed * 991 + 7), n = 6, s = new THREE.Shape();
@@ -93,6 +42,23 @@ function stones(list, cols, seed) {
   m.frustumCulled = false;
   return m;
 }
+/** 石頭的表面：粗粗的顆粒、深淺不一的斑、上面被太陽曬得淡一點（不是光滑的一團） */
+function rocky(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vRk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRk = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vRk;
+      float r3(vec3 p){ p = fract(p * 0.1031 + 0.11); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+      float rn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(r3(i), r3(i + vec3(1,0,0)), f.x), mix(r3(i + vec3(0,1,0)), r3(i + vec3(1,1,0)), f.x), f.y), mix(mix(r3(i + vec3(0,0,1)), r3(i + vec3(1,0,1)), f.x), mix(r3(i + vec3(0,1,1)), r3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float rh(vec3 p){ return rn(p * 3.0) * 0.10 + rn(p * 9.0) * 0.035 + rn(p * 30.0) * 0.010; }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= 0.62 + 0.38 * rn(vRk * 2.2) + 0.30 * rn(vRk * 11.0) + 0.22 * (rn(vRk * 55.0) - 0.4);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float e = 0.02, h = rh(vRk); vec3 g = vec3(rh(vRk + vec3(e, 0, 0)) - h, rh(vRk + vec3(0, e, 0)) - h, rh(vRk + vec3(0, 0, e)) - h) / e;
+          g = (viewMatrix * vec4(g, 0.0)).xyz; normal = normalize(normal - (g - dot(g, normal) * normal) * 0.9); }`);
+  };
+  m.customProgramCacheKey = () => 'rocky';
+  return m;
+}
 /** 散在周圍的位置，不要擋在企鵝前面 */
 function around(n, r0, r1, seed, size) {
   const rnd = rng(seed), out = [];
@@ -121,7 +87,7 @@ function grass(spots, cols, seed) {
   return m;
 }
 const boulder = (x, z, r, col, seed, flat) => {
-  const m = new THREE.Mesh(rockGeo(seed, 4, flat), new THREE.MeshStandardMaterial({color: col, roughness: 0.95}));
+  const m = new THREE.Mesh(rockGeo(seed, 4, flat), rocky(new THREE.MeshStandardMaterial({color: col, roughness: 0.95})));
   m.scale.setScalar(r);
   m.position.set(x, r * 0.32, z);
   m.rotation.y = seed * 2;
@@ -131,12 +97,12 @@ const boulder = (x, z, r, col, seed, flat) => {
 
 const GREYS = ['#6d7278', '#868a8c', '#575c62', '#9a9891', '#7b7568'];
 const LANDS = {
-  // 海冰：藍白色的冰面、幾條冰裂縫、幾塊翹起來的冰
-  ice: () => [patch(['#dcecf5', '#c6dfec', '#f4fafd', '#b7d5e5'], 4.8, 3, cracks), floe(-2.3, 2.2, 0.85, 0.5, 1), floe(-3.0, 1.1, 0.5, 0.32, 2), floe(-2.6, -1.3, 0.7, 0.4, 3), floe(-1.5, 3.1, 0.42, 0.26, 4)],
-  gravel: () => [patch(['#9a9c98', '#6e7274', '#b9b7ae', '#7f8382'], 4.6, 5), stones(around(150, 0.95, 3.6, 21, [0.05, 0.16]), GREYS, 8), grass([[-2.3, 1.9, 0.75], [-2.7, 1.2, 0.6], [-1.7, 2.6, 0.7], [-2.5, -1.5, 0.5]], ['#7d8b46', '#94a052', '#6b7a3c'], 9)],
-  snow: () => [patch(['#fbfdff', '#e3edf4', '#ffffff', '#d7e4ee'], 4.6, 6), boulder(-2.1, 2.3, 0.8, '#f4f9fd', 1.1, 0.42), boulder(-2.7, -1.0, 0.62, '#eef5fa', 2.2, 0.4), stones(around(38, 1.1, 3.2, 33, [0.05, 0.12]), GREYS, 8)],
-  sand: () => [patch(['#e2d5ba', '#cdb993', '#efe5cf', '#bfa981'], 4.8, 7), boulder(-2.4, 1.7, 0.95, '#b3a28c', 0.6, 0.72), boulder(-1.7, 2.9, 0.62, '#a5937d', 1.7, 0.7), boulder(-2.7, -1.1, 0.42, '#bdac96', 2.6, 0.7), grass([[-1.7, 1.0, 0.36], [-3.1, 0.4, 0.42], [-2.5, 2.8, 0.45]], ['#5f7f43', '#75924e', '#8aa05f'], 11)],
-  dune: () => [patch(['#dccfb0', '#c5b288', '#e9dec4', '#b5a079'], 4.8, 12), grass([[-1.9, 1.6, 0.8], [-2.4, 0.8, 0.95], [-1.4, 2.4, 0.75], [-2.5, 2.3, 1.0], [-2.4, -1.3, 0.7], [-3.0, -0.4, 0.8], [-1.6, -2.0, 0.55]], ['#8f9d58', '#a9b06a', '#77894a', '#c0b87a'], 13)],
+  // 海冰：幾塊翹起來的冰（地面本身、海和天空在 env.js）
+  ice: () => [floe(-2.3, 2.2, 0.85, 0.5, 1), floe(-3.0, 1.1, 0.5, 0.32, 2), floe(-2.6, -1.3, 0.7, 0.4, 3), floe(-1.5, 3.1, 0.42, 0.26, 4)],
+  gravel: () => [stones(around(150, 0.95, 3.6, 21, [0.05, 0.16]), GREYS, 8), grass([[-2.3, 1.9, 0.75], [-2.7, 1.2, 0.6], [-1.7, 2.6, 0.7], [-2.5, -1.5, 0.5]], ['#7d8b46', '#94a052', '#6b7a3c'], 9)],
+  snow: () => [boulder(-2.1, 2.3, 0.8, '#f4f9fd', 1.1, 0.42), boulder(-2.7, -1.0, 0.62, '#eef5fa', 2.2, 0.4), stones(around(38, 1.1, 3.2, 33, [0.05, 0.12]), GREYS, 8)],
+  sand: () => [boulder(-2.4, 1.7, 0.95, '#b3a28c', 0.6, 0.72), boulder(-1.7, 2.9, 0.62, '#a5937d', 1.7, 0.7), boulder(-2.7, -1.1, 0.42, '#bdac96', 2.6, 0.7), grass([[-1.7, 1.0, 0.36], [-3.1, 0.4, 0.42], [-2.5, 2.8, 0.45]], ['#5f7f43', '#75924e', '#8aa05f'], 11)],
+  dune: () => [grass([[-1.9, 1.6, 0.8], [-2.4, 0.8, 0.95], [-1.4, 2.4, 0.75], [-2.5, 2.3, 1.0], [-2.4, -1.3, 0.7], [-3.0, -0.4, 0.8], [-1.6, -2.0, 0.55]], ['#8f9d58', '#a9b06a', '#77894a', '#c0b87a'], 13)],
 };
 const NESTS = {
   feet: () => [],
@@ -155,7 +121,7 @@ const NESTS = {
   },
   // 地洞：一個小土堆，洞口朝鏡頭
   burrow: (land) => {
-    const col = land === 'sand' ? '#cdb58c' : '#b59a6d', g = new THREE.Group();
+    const col = land === 'sand' ? '#d9ccb4' : '#cdb98e', g = new THREE.Group();
     const geo = new THREE.SphereGeometry(1, 48, 28), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       V.fromBufferAttribute(p, i);
@@ -173,7 +139,7 @@ const NESTS = {
       C.copy(a).lerp(b, d < 1.05 && V.z < 0.72 && V.z > -0.6 ? 1 - THREE.MathUtils.smoothstep(d, 0.75, 1.05) : 0).toArray(c, i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({vertexColors: true, roughness: 1}));
+    const m = new THREE.Mesh(geo, rocky(new THREE.MeshStandardMaterial({vertexColors: true, roughness: 1})));
     m.scale.set(1.5, 1.35, 1.2);
     m.castShadow = m.receiveShadow = true;
     g.add(m, grass([[-0.75, -0.2, 0.5], [0.85, -0.1, 0.55], [-1.3, 0.5, 0.45], [1.35, 0.45, 0.4]], ['#7f8f4c', '#95a25c', '#6d7f42'], 17));
@@ -202,12 +168,11 @@ export function makePlace() {
       nest = of('n' + n + (n === 'burrow' ? l : ''), () => NESTS[n](l));
     },
     /** k：地方看得到幾成（下水、剝開時收掉）；nk：寶寶的家長出來幾成 */
-    update(k, nk, night) {
+    update(k, nk) {
       if (!land) return;
       land.visible = k > 0.01;
-      land.children.forEach((o, i) => {
-        if (i === 0 && o.material?.map) (o.material.opacity = k * (1 - 0.35 * night)), o.material.color.setScalar(1 - 0.62 * night);
-        else o.scale.y = (o.userData.sy ||= o.scale.y) * Math.max(0.001, k), (o.position.y = (o.userData.py ??= o.position.y) * k - (1 - k) * 0.02), (o.visible = k > 0.02);
+      land.children.forEach((o) => {
+        o.scale.y = (o.userData.sy ||= o.scale.y) * Math.max(0.001, k), (o.position.y = (o.userData.py ??= o.position.y) * k - (1 - k) * 0.02), (o.visible = k > 0.02);
       });
       nest.visible = nk > 0.01;
       if (nest.visible) nest.scale.setScalar(nk);

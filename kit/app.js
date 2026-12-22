@@ -823,7 +823,7 @@ ${
 
   // ---------- 車子自己的部分 ----------
   const ctx = {
-    THREE, scene, model, camera, controls, canvas, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
+    THREE, scene, renderer, model, camera, controls, canvas, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
     groundMat, ground, shade, shadeMat, bgCol, renderStack, renderTexts: () => renderTexts(), P, explodeLevel, ICON, hideSidecards, NL,
     get lang() {
       return getLang();
