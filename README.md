@@ -4,7 +4,7 @@
 
 線上：https://peelback.aronlab.dev/
 
-入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`。
+入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`、`#dino`。
 第一次來的人會先看介紹片 `#intro`（`kit/intro.js`：粒子聚成 Model Y、一層一層拆開、四台照真實比例、天黑亮燈，自動播放），
 看完或按「進展廳」「跳過」回展廳；展廳右上角的播放鍵可以再看一次。五個首屏概念的原型在 `design/landing/`。
 
@@ -13,6 +13,7 @@
 - No.03 汽車：特斯拉 Model Y → `car/`
 - No.04 火車：台灣高鐵 700T → `train/`
 - No.05 動物：企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）→ `penguin/`（沒有燈光，專屬按鈕是「走路」「游泳」「寶寶」「比身高」；皇帝和阿德利晚上有極光）
+- No.06 動物：恐龍，六種可以換（暴龍、三角龍、劍龍、腕龍、伶盜龍、甲龍）→ `dino/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」）
 
 加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（分類還沒有車時不會顯示）。
 
@@ -68,6 +69,8 @@ node tools/shot.mjs "$PWD/dist/peelback.html#plane" "$PWD/shots/x.png" 1366 1024
 ```
 
 Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
+- 六種恐龍：全部用程式算出來的，沒有用別人的模型。骨架比例照博物館骨架照片和論文，顏色、叫聲、動作是推想的（頁面上有寫）。
+  `node tools/dino_build.mjs [種類…]` → `dino/sk/<種類>.bin`（每種 1–2 秒；形狀在 `tools/dino/kinds.mjs`，骨頭和內臟在 `tools/dino/bones.mjs`）
 
 ## 資料來源
 
@@ -82,6 +85,8 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 企鵝的數字和來源寫在 `penguin/data.js` 最上面（2026-12-22 逐條查證）。另外五種的數字、來源、不一樣的介紹在 `penguin/kinds.js`。
 
 五種企鵝和皇帝共用骨頭、內臟、羽片位置：身材比例在 `penguin/species.js`（網頁裡照比例變形），花紋、嘴型、腳色在 `tools/penguin_tones.py`，改了之後各跑一次 `Blender -b --python-exit-code 1 -P tools/penguin_species.py -- penguin/sk king`（king／gentoo／adelie／african／little，約 30 秒）輸出 `penguin/sk/<種類>/`；選到哪一種才下載哪一種。腳下的地和巢在 `penguin/scene.js`。換種類時從現在這隻逐點變成下一隻（`model.js` 的 `morphTo／morphStep／morphEnd`），高矮照真實比例，換矮的先縮小再拉近、換高的先退遠再長高（`vehicle.js` 的 `stepKind`）。如果重跑了 `penguin_export.py`，五種都要重跑（羽片順序要對得上）。
+
+恐龍：數字和來源在 `dino/data.js` 最上面（2026-12-22 查證），各種不同的介紹在 `dino/kinds.js`。六種外皮的格子數一樣，換種類時逐點變過去；角、牙、骨板用長出來、縮回去的方式換。骨頭位置在 `dino/rig.js` 自己算（踩著地的腳固定不滑），動作在 `dino/moves.js`，皮膚的鱗片貼圖在 `dino/skin.js` 開頁時產生，植物、巢、翼龍、腳印在 `dino/scene.js`，地面和天空借用 `penguin/env.js`。葉子的形狀畫成一張小圖再貼，不要在著色器裡逐點算（電腦上一格會從 17 毫秒變成 48 毫秒）。
 
 ## 注音
 

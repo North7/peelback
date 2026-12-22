@@ -233,6 +233,13 @@ ${
     ind.style.height = on.offsetHeight + 'px';
   };
 
+  // 換語言時字會一個一個變，寬度也跟著變：選中的底色要一路跟著
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => alive && moveSegInd($('.veh')));
+    for (const b of app.querySelectorAll('.veh button')) ro.observe(b);
+    sig.signal.addEventListener('abort', () => ro.disconnect());
+  }
+
   // ---------- 主題色 ----------
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 

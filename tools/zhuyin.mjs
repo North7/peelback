@@ -13,6 +13,26 @@ const t2s = OpenCC.Converter({from: 'tw', to: 'cn'});
 
 // 台灣讀音（教育部重編國語辭典）和 pinyin-pro 預設不同、或它判錯的詞。key 用簡體，值是空白分隔的拼音。
 customPinyin({
+  // 恐龍（2026-12-23）
+  只擡: 'zhǐ tái', // 「抬」轉簡體會變成「擡」
+  吃得到地上: 'chī de dào dì shàng',
+  只用两根: 'zhǐ yòng liǎng gēn',
+  只和火鸡: 'zhǐ hé huǒ jī',
+  长得矮: 'zhǎng de ǎi',
+  硬得像: 'yìng de xiàng',
+  伸得高高的: 'shēn de gāo gāo de',
+  擡得: 'tái de',
+  走得慢慢的: 'zǒu de màn màn de',
+  弯得过来: 'wān de guò lái',
+  闻得到: 'wén de dào',
+  画得太大: 'huà de tài dà',
+  长羽毛的: 'zhǎng yǔ máo de',
+  再长新的: 'zài zhǎng xīn de',
+  一起长大: 'yì qǐ zhǎng dà',
+  牠要长大约: 'tā yào zhǎng dà yuē',
+  长到像: 'zhǎng dào xiàng',
+  手臂上长著: 'shǒu bì shàng zhǎng zhe',
+  手臂上长着: 'shǒu bì shàng zhǎng zhe',
   // 企鵝（2026-12-22 對照教育部國語辭典簡編本）
   血: 'xiě',
   危: 'wéi',
@@ -450,7 +470,7 @@ function toZhuyin(py) {
 }
 
 {
-  const FILES = ['kit', 'bus', 'plane', 'car', 'train', 'penguin'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
+  const FILES = ['kit', 'bus', 'plane', 'car', 'train', 'penguin', 'dino'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
 // 收集原始碼裡所有中文字串（去掉註解）
 const CJK = /[㐀-鿿]+/g;
 const runs = new Set();

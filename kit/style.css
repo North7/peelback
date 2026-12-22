@@ -989,6 +989,12 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
 .tallnames > [data-h] { font: 500 12px/1 var(--f-zh); color: var(--muted); white-space: nowrap; }
 .tallnames > [data-h] { margin: -18px 0 0 -58px; }
 .tallnames u { text-decoration: none; }
+.wild .vname, .wild .vname .no { text-shadow: 0 0 3px var(--bg), 0 0 8px var(--bg), 0 0 16px var(--bg), 0 0 22px var(--bg); color: var(--ink); } /* 背後常常是樹，字要看得清楚 */
+.tallnames.over > button { pointer-events: auto; }
+.tallnames.over > button > b, .tallnames.over > .kid > b { top: auto; bottom: 0; padding: 7px 14px 25px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 2px 10px rgb(0 0 0 / 0.10); min-width: 58px; text-align: center; }
+.tallnames.over > button > span { top: auto; bottom: 6px; }
+.tallnames.over > .kid { font-style: normal; color: var(--ink); }
+.tallnames.over > .kid > b { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; min-width: 0; padding: 4px 10px; font: 600 13px/1.4 var(--f-zh); }
 .deepbar { container-type: size; position: absolute; left: calc(var(--gut) + 8px); top: 330px; bottom: 150px; width: 120px; color: #fff; pointer-events: none; text-shadow: 0 1px 6px rgb(0 30 50 / 0.5); animation: rise 0.5s var(--spring); }
 .deepbar .rail { position: absolute; left: 5px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.4); }
 .deepbar .now { position: absolute; left: -1px; top: calc(var(--now, 0) * 100%); width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #fff; z-index: 1; }
@@ -1008,6 +1014,8 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
   .tallnames > [data-h] { font-size: 10px; margin: -14px 0 0 -20px; }
   .tallnames > button:nth-child(even) > b { padding-top: 40px; }
   .tallnames > button:nth-child(even) > span { top: 59px; }
+  .tallnames.over > button:nth-child(n) > b { padding: 12px 6px 20px; font-size: 14px; }
+  .tallnames.over > button:nth-child(n) > span { top: auto; bottom: 5px; }
   .deepbar { top: 270px; bottom: 300px; }
   .deepbar > [data-k]:not(.on) > b { display: none; }
 }

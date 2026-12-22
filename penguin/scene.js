@@ -97,6 +97,7 @@ const boulder = (x, z, r, col, seed, flat) => {
   return m;
 };
 
+export {rockGeo, rocky, stones};
 const GREYS = ['#6d7278', '#868a8c', '#575c62', '#9a9891', '#7b7568'];
 const LANDS = {
   // 海冰：幾塊翹起來的冰（地面本身、海和天空在 env.js）

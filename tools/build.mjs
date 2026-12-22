@@ -56,7 +56,7 @@ const {MODELS, LICENSES, CHANGED, UNOFFICIAL, ext} = await import('../kit/credit
 // 沒有這些時 LINE 會抓頁面上第一段字，抓到的是載入畫面的「0%」。#intro 和首頁是同一頁，# 後面不會送到伺服器，兩個網址都吃這一份。
 // 不寫 og:url：寫了的話 LINE、Facebook 會把加了 ?v=2 的網址也導回首頁那份舊的快取
 const SITE = 'https://peelback.aronlab.dev/';
-const DESC = '公車、飛機、汽車、高鐵，照實車的尺寸和零件做成 3D。點一下一層一層拆開，看看裡面有什麼；零件名字有中文、英文和注音。';
+const DESC = '公車、飛機、汽車、高鐵、企鵝、恐龍，照真實的尺寸做成 3D。點一下一層一層拆開，看看裡面有什麼；零件名字有中文、英文和注音。';
 const OG_V = fs.existsSync(path.join(ROOT, 'public/og.png')) ? fs.statSync(path.join(ROOT, 'public/og.png')).mtimeMs.toFixed(0).slice(-8) : '1';
 const SHARE = [
   `<meta name="description" content="${DESC}">`,
@@ -142,7 +142,7 @@ ${both(['CC BY-NC 的模型只能用在非商業的地方。', 'Models under CC 
 <h2>飛機塗裝 <span lang="en">Airplane livery</span></h2>
 ${both(['「空山金」是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。', 'Airsorayama Gold was designed by artist Hajime Sorayama with STARLUX; it is redrawn here from photos.'])}
 <h2>自己做的 <span lang="en">Made for this site</span></h2>
-${both(['公車的外殼和座椅、六種企鵝、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the six penguins, the sounds and all other generated parts are by Aron.'])}
+${both(['公車的外殼和座椅、六種企鵝、六種恐龍、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the six penguins, the six dinosaurs, the sounds and all other generated parts are by Aron.'])}
 <h2>程式庫 <span lang="en">Software</span></h2>
 <p>three.js</p><pre>${mit}</pre>
 <p>fflate</p><pre>${fflate.replace(/</g, '&lt;')}</pre>

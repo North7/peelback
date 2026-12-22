@@ -74,6 +74,55 @@ export function createSound() {
       if (!ok()) return;
       noise(ctx.currentTime, 0.07, {f0: f, f1: f * 0.55, vol: 0.05, q: 0.7});
     },
+    /** 恐龍的腳步：低低悶悶的一聲；k 多重（1＝很重） */
+    thud(k = 1) {
+      if (!ok()) return;
+      const t = ctx.currentTime;
+      tone(95 + 60 * (1 - k), t, 0.16 + 0.12 * k, {to: 42, vol: 0.05 + 0.20 * k});
+      noise(t, 0.12 + 0.1 * k, {f0: 420, f1: 130, vol: 0.03 + 0.07 * k, q: 0.6});
+    },
+    /** 咬東西、嚼葉子 */
+    crunch(big = 0) {
+      if (!ok()) return;
+      const t = ctx.currentTime;
+      if (big) tone(150, t, 0.16, {to: 60, vol: 0.28});
+      for (let i = 0; i < 4; i++) noise(t + i * 0.028, 0.05, {f0: 2600 - i * 300, f1: 900, vol: big ? 0.12 : 0.06, q: 0.7});
+    },
+    /** 恐龍的低鳴：閉著嘴、從脖子發出來的悶聲（科學家的推測，參考鱷魚和鴕鳥）；k 音高 */
+    roar(k = 1) {
+      if (!ok()) return;
+      const t = ctx.currentTime + 0.05, D = 3.0, lp = ctx.createBiquadFilter(), g = ctx.createGain(), am = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(190 * k, t);
+      lp.frequency.linearRampToValueAtTime(430 * k, t + 0.9);
+      lp.frequency.linearRampToValueAtTime(170 * k, t + D);
+      lp.Q.value = 2.2;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.55, t + 0.55);
+      g.gain.setValueAtTime(0.55, t + 1.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+      am.gain.value = 0.7;
+      lfo.frequency.setValueAtTime(17, t);
+      lfo.frequency.linearRampToValueAtTime(24, t + 1.2);
+      lfo.frequency.linearRampToValueAtTime(11, t + D);
+      lg.gain.value = 0.3;
+      lfo.connect(lg).connect(am.gain);
+      for (const [f, v, ty] of [[52, 0.5, 'sawtooth'], [78.5, 0.35, 'sawtooth'], [104.6, 0.3, 'triangle'], [157, 0.16, 'triangle']]) {
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = ty;
+        o.frequency.setValueAtTime(f * k * 0.86, t);
+        o.frequency.linearRampToValueAtTime(f * k * 1.08, t + 0.8);
+        o.frequency.linearRampToValueAtTime(f * k * 0.74, t + D);
+        og.gain.value = v;
+        o.connect(og).connect(lp);
+        o.start(t);
+        o.stop(t + D + 0.1);
+      }
+      lp.connect(am).connect(g).connect(master);
+      lfo.start(t);
+      lfo.stop(t + D + 0.1);
+      noise(t + 0.1, D - 0.4, {f0: 260 * k, f1: 120 * k, vol: 0.10, q: 0.9});
+    },
     boop() {
       if (!ok()) return;
       tone(330, ctx.currentTime, 0.22, {to: 260, vol: 0.16, type: 'triangle'});

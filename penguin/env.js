@@ -6,14 +6,14 @@ const col = (c) => new THREE.Color(c);
 /** 顏色是白天的；晚上在著色器裡壓暗、偏藍 */
 const LANDS = {
   // top／hor 天空的上面和地平線；a／b 地面兩種顏色；seaN／seaF 近海、遠海；shore 海離多遠（999＝看不到海）；
-  // peb 碎石、grain 顆粒、rip 風吹的紋路；far 遠處山或冰山的顏色，hill 多高，block 平頂冰山的感覺；cloud 雲多少
+  // peb 碎石、grain 顆粒、rip 風吹的紋路；far 遠處山或冰山的顏色，hill 多高，block 平頂冰山的感覺；cloud 雲多少；wood 遠處是一排樹（恐龍頁用，沒寫＝0）；leaf 地上落葉和泥土的斑
   ice: {top: '#5b9bd3', hor: '#d9e8f2', a: '#eef4f8', b: '#cfdfec', seaN: '#5d8ea6', seaF: '#3f6f8c', shore: 999, peb: 0, grain: 0.05, rip: 1, far: '#c3d7e6', hill: 0.05, block: 1, cloud: 0.5},
   gravel: {top: '#6f9dc4', hor: '#dbe4e8', a: '#94938d', b: '#6f726f', seaN: '#7da5a8', seaF: '#46707f', shore: 21, peb: 1, grain: 0.12, rip: 0, far: '#8d9c92', hill: 0.085, block: 0, cloud: 0.8},
   snow: {top: '#5f9ed2', hor: '#dbe9f2', a: '#f1f5f8', b: '#d3e0ea', seaN: '#5f93a8', seaF: '#376784', shore: 24, peb: 0.12, grain: 0.05, rip: 0.8, far: '#c9dae7', hill: 0.06, block: 1, cloud: 0.55},
   sand: {top: '#4f97d6', hor: '#d6e6ef', a: '#efe6d6', b: '#dccfb8', seaN: '#5fb7bb', seaF: '#23708c', shore: 17, peb: 0, grain: 0.16, rip: 0.25, far: '#93a6b0', hill: 0.03, block: 0, cloud: 0.35},
   dune: {top: '#6a9fcd', hor: '#e3e6e4', a: '#ecdfc0', b: '#d3c198', seaN: '#6fb2b0', seaF: '#2f7388', shore: 20, peb: 0, grain: 0.16, rip: 0.6, far: '#92a18f', hill: 0.05, block: 0, cloud: 0.55},
 };
-const COLS = ['top', 'hor', 'a', 'b', 'seaN', 'seaF', 'far'], NUMS = ['shore', 'peb', 'grain', 'rip', 'hill', 'block', 'cloud'];
+const COLS = ['top', 'hor', 'a', 'b', 'seaN', 'seaF', 'far'], NUMS = ['shore', 'peb', 'grain', 'rip', 'hill', 'block', 'cloud', 'wood', 'leaf'];
 export const SEA = new THREE.Vector2(-0.45, 0.893); // 海在企鵝後面偏一邊（一開始的鏡頭看過去剛好在背後）
 
 const NOISE = `
@@ -21,14 +21,16 @@ const NOISE = `
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p){ return 0.5 * vn(p) + 0.27 * vn(p * 2.03 + 7.1) + 0.15 * vn(p * 4.1 + 3.7) + 0.08 * vn(p * 8.3 + 1.9); }
 `;
-const HEAD = `uniform vec3 top, hor, a, b, seaN, seaF, far; uniform float shore, peb, grain, rip, hill, block, cloud, uK, uN, uT, uZoom, uDip, uWalk; uniform vec2 uSea; uniform vec3 uSun;
-  vec3 night(vec3 c){ return mix(c, c * vec3(0.040, 0.062, 0.115), uN); }
+const HEAD = `uniform vec3 top, hor, a, b, seaN, seaF, far; uniform float shore, peb, grain, rip, hill, block, cloud, wood, leaf, uK, uN, uT, uZoom, uDip, uWalk; uniform vec2 uSea; uniform vec3 uSun, uNc;
+  vec3 night(vec3 c){ return mix(c, c * uNc, uN); }
 `;
 
-export function makeEnv() {
-  const u = {uK: {value: 0}, uN: {value: 0}, uT: {value: 0}, uZoom: {value: 1}, uDip: {value: 0}, uWalk: {value: 0}, uSea: {value: SEA}, uSun: {value: new THREE.Vector3(0.6, 0.6, 0.3)}};
-  for (const k of COLS) u[k] = {value: col(LANDS.ice[k])};
-  for (const k of NUMS) u[k] = {value: LANDS.ice[k]};
+/** extra：別的頁面自己加的地方（恐龍）；first：一開始在哪裡 */
+export function makeEnv(extra, first = 'ice', moonlit = [0.040, 0.062, 0.115]) {
+  const LAND = {...LANDS, ...extra};
+  const u = {uNc: {value: new THREE.Vector3(...moonlit)}, uK: {value: 0}, uN: {value: 0}, uT: {value: 0}, uZoom: {value: 1}, uDip: {value: 0}, uWalk: {value: 0}, uSea: {value: SEA}, uSun: {value: new THREE.Vector3(0.6, 0.6, 0.3)}};
+  for (const k of COLS) u[k] = {value: col(LAND[first][k])};
+  for (const k of NUMS) u[k] = {value: LAND[first][k] ?? 0};
   const opt = {uniforms: u, transparent: true, depthWrite: false};
 
   const groundM = new THREE.ShaderMaterial({
@@ -55,6 +57,15 @@ export function makeEnv() {
         // 顆粒：遠了就看不到
         float g1 = vn(p * 55.0) - 0.5, g2 = vn(p * 130.0 + 9.0) - 0.5;
         c *= 1.0 + grain * 2.0 * (g1 * (1.0 - smoothstep(0.004, 0.018, px)) + g2 * (1.0 - smoothstep(0.002, 0.008, px)));
+        if (leaf > 0.01) { // 落葉、枯枝和濕泥：近看一片一片，遠看是深淺的斑
+          float md = smoothstep(0.42, 0.66, fbm(p * 0.55 + 11.0));
+          vec2 lf = cells(p * 7.0 + 3.0 * vn(p * 1.3)), l2 = cells(p * 15.0 + 9.0);
+          float nk = 1.0 - smoothstep(0.02, 0.11, px);
+          vec3 dead = mix(vec3(0.20, 0.125, 0.065), vec3(0.42, 0.29, 0.15), fract(lf.y * 7.0)), moss = mix(vec3(0.13, 0.16, 0.06), vec3(0.24, 0.27, 0.10), fract(l2.y * 5.0));
+          c = mix(c, c * vec3(0.62, 0.58, 0.55), md * leaf * 0.75);
+          c = mix(c, dead * (0.5 + 0.7 * lf.x), smoothstep(0.12, 0.5, lf.x) * step(0.52, lf.y) * nk * leaf * 0.85);
+          c = mix(c, moss * (0.6 + 0.6 * l2.x), smoothstep(0.45, 0.8, fbm(p * 1.1 + 21.0)) * smoothstep(0.02, 0.5, l2.x) * leaf * mix(0.45, 0.85, nk));
+        }
         if (peb > 0.01) {
           vec2 s1 = cells(p * 5.5), s2 = cells(p * 13.0 + 4.0);
           float k1 = step(0.45, s1.y) * smoothstep(0.05, 0.3, s1.x), k2 = smoothstep(0.02, 0.35, s2.x), nearK = 1.0 - smoothstep(0.03, 0.14, px);
@@ -108,9 +119,14 @@ export function makeEnv() {
         float soft = 0.35 + 0.65 * fbm(ring * 3.1 + 5.0) + 0.16 * vn(ring * 21.0);
         float n1 = vn(ring * 6.5 + 2.0), flatTop = smoothstep(0.50, 0.54, n1) * (0.55 + 0.35 * vn(ring * 2.3)) + 0.05 * vn(ring * 60.0);
         float hh = hill * mix(soft, max(flatTop, 0.35 * soft), block) * (1.0 - seaside * mix(0.86, 0.35, block));
+        if (wood > 0.01) { // 一排樹：高高低低、圓的和尖的
+          float t1 = vn(ring * 46.0 + 3.0), t2 = vn(ring * 120.0 + 8.0), t3 = vn(ring * 330.0), sp = az * 95.0, cone = (1.0 - abs(fract(sp) - 0.5) * 2.0) * step(0.62, h21(vec2(floor(sp), 3.0))) * (0.6 + 0.6 * h21(vec2(floor(sp), 9.0)));
+          hh = max(hh, wood * (0.034 + 0.020 * t1 + 0.012 * t2 + 0.005 * t3 + 0.034 * pow(cone, 1.4)) * (1.0 - 0.45 * seaside));
+        }
         float edge = fwidth(el) * 1.2;
         float m = smoothstep(hh + edge, hh - edge, el) * step(0.0008, hh);
         float shade = 0.86 + 0.24 * vn(vec2(az * 26.0, el * 120.0)) - 0.12 * (1.0 - smoothstep(0.0, max(hh, 0.001), el));
+        shade *= mix(1.0, 0.72 + 0.55 * vn(vec2(az * 160.0, el * 260.0)), wood);
         c = mix(c, mix(far * shade, hor, 0.28 + 0.14 * (1.0 - smoothstep(0.0, 0.03, el))), m);
         c = mix(c, hor, (1.0 - smoothstep(-0.004, 0.004, el)) * (1.0 - m * 0.6));
         c = night(c);
@@ -128,7 +144,7 @@ export function makeEnv() {
   // 照這個地方的天空和地面反射的光：雪地會把光往上打，肚子下面才會亮
   const maps = {};
   const lightMap = (renderer, id) => (maps[id] ||= (() => {
-    const L = LANDS[id], s = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
+    const L = LAND[id], s = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
     const m = new THREE.ShaderMaterial({side: THREE.BackSide, uniforms: {t: {value: col(L.top)}, h: {value: col(L.hor)}, g: {value: col(L.a)}}, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform vec3 t, h, g; varying vec3 v; void main(){ vec3 d = normalize(v); vec3 c = d.y > 0.0 ? mix(h * 1.1, mix(t, h, 0.45), smoothstep(0.0, 0.7, d.y)) : g * mix(0.95, 0.55, smoothstep(0.0, 0.9, -d.y));
         c += vec3(1.0, 0.94, 0.84) * 9.0 * smoothstep(0.955, 0.985, dot(d, normalize(vec3(0.66, 0.66, 0.33)))); gl_FragColor = vec4(c, 1.0); }`});
@@ -150,8 +166,8 @@ export function makeEnv() {
     /** 要換到哪一種地方；zoom：這一種企鵝站著看，地面的東西大幾倍（矮的企鵝看沙子比較大） */
     set(id, zoom) {
       read(from);
-      for (const k of COLS) to[k] = col(LANDS[id][k]);
-      for (const k of NUMS) to[k] = LANDS[id][k];
+      for (const k of COLS) to[k] = col(LAND[id][k]);
+      for (const k of NUMS) to[k] = LAND[id][k] ?? 0;
       to.zoom = zoom;
     },
     /** e：換了幾成 */
