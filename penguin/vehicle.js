@@ -79,6 +79,9 @@ export default {
     chickOn = false;
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1};
+    const XAX = new THREE.Vector3(1, 0, 0), YAX = new THREE.Vector3(0, 1, 0), wq1 = new THREE.Quaternion(), wq2 = new THREE.Quaternion();
+    // 收著 → 張開：翼尖從朝下變成朝外，前緣從朝肚子變成朝頭，黑的那面朝上
+    const WING_OUT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)));
     const mid = 0.53; // 放平的時候繞著身體中間轉
     const water = {shallow: new THREE.Color('#5fb4cf'), deep: new THREE.Color('#0a2238'), c: new THREE.Color()};
     S.tint = {k: 0, color: water.c, light: 1};
@@ -130,7 +133,7 @@ export default {
       o.userData.noAO = true;
       sea.add(o);
     }
-    const M = new THREE.Matrix4(), q0 = new THREE.Quaternion(), qv = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0);
+    const M = new THREE.Matrix4(), q0 = new THREE.Quaternion(), qv = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
 
     // ---- 晚上的極光：遠遠的幾片光幕，慢慢飄 ----
     const auroraM = new THREE.ShaderMaterial({
@@ -243,24 +246,42 @@ export default {
         // 轉軸在身體中間；游泳時輕輕上下浮
         const c = Math.cos(a), s = Math.sin(a);
         model.att.position.set(s * mid, mid - c * mid + (0.03 * Math.sin(F.t * 1.3) * wob) * k, 0);
-        // 翅膀：站著貼在身邊（偶爾動一動），游泳時張開拍水
-        F.flap += dt * (F.up ? 7 : 5.2) * (0.4 + 0.6 * k);
-        const beat = Math.sin(F.flap);
-        const fid = still.matches ? 0 : Math.max(0, Math.sin(F.t * 0.45)) ** 14 * Math.sin(F.t * 9) * 0.10 * (1 - k) * flat;
-        const cheer = F.chickT >= 0 && F.chickT < 1.6 && wob ? Math.sin(F.chickT * 12) * 0.12 * (1 - F.chickT / 1.6) : 0;
-        for (const id of ['wings', 'wingBones'])
-          for (const w of model.pivots[id]) {
-            w.g.rotation.x = -w.side * ((0.10 + 0.95 * k) * k + Math.abs(fid) + Math.abs(cheer));
-            w.g.rotation.y = -w.side * beat * 0.62 * k;
-            w.g.rotation.z = -0.28 * k + 0.16 * Math.cos(F.flap) * k;
-          }
+        // 翅膀：站著貼在身邊（偶爾抖一抖），游泳時往兩側張開，用寬的那一面上下划。
+        // 拍五下、滑行一下；往下划比往上收用力；翼尖慢半拍，所以會彎；前緣順著划的方向壓下去，才像在推水。
+        const beats = (F.flap / (2 * Math.PI)) % 6.5;
+        const glide = smooth((beats - 4.6) / 0.5) * (1 - smooth((beats - 6) / 0.5));
+        F.flap += dt * (F.up ? 5.6 : 4.8) * (0.4 + 0.6 * k) * (1 + 0.25 * glide) * wob;
+        const amp = wob * (1 - 0.92 * glide);
+        const phase = (lag) => F.flap - lag + 0.28 * Math.sin(F.flap - lag);
+        const shake = wob * Math.max(0, Math.sin(F.t * 0.45)) ** 14 * (1 - k) * flat;
+        const cheer = F.chickT >= 0 && F.chickT < 1.6 && wob ? Math.sin((Math.PI * F.chickT) / 1.6) : 0;
+        const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
+        const still0 = k < 0.001 && shake < 0.002 && !cheer;
+        if (!still0 || !F.wingRest || seeIn !== F.wingIn)
+          model.setWings((s, q, slope) => {
+            const lag = 0.75 * s * s;
+            const open = shake * (0.10 + 0.05 * Math.sin(F.t * 8 - s * 1.4)) + cheer * (0.22 + 0.13 * Math.sin(F.chickT * 13 - s * 1.4));
+            q.setFromAxisAngle(XAX, -open * (0.6 + 0.4 * s));
+            if (k < 0.001) return;
+            const p = phase(lag), up = Math.cos(p), v = Math.sin(p); // up：1＝舉到最高；v：正的＝正在往下划
+            const flapA = amp * (-0.08 - 0.72 * up * (0.82 + 0.3 * s)) + (1 - amp) * -0.10;
+            const twist = amp * (v > 0 ? 0.46 : 0.34) * v * (0.3 + 0.7 * s) + 0.06;
+            const sweep = 0.42 + 0.16 * s - 0.13 * amp * v + 0.32 * glide * (0.5 + 0.5 * s);
+            wq1.setFromAxisAngle(YAX, flapA).multiply(wq2.setFromAxisAngle(XAX, sweep)).multiply(WING_OUT).multiply(wq2.setFromAxisAngle(YAX, twist)).multiply(wq2.setFromAxisAngle(XAX, slope * 0.85));
+            q.slerp(wq1, k);
+          }, seeIn);
+        F.wingRest = still0;
+        F.wingIn = seeIn;
+        // 翅膀往下划，身體就被抬起來一點、往前衝一點
+        const push = -Math.cos(phase(0.55)) * amp * k;
+        model.att.position.y += 0.014 * push;
+        model.att.rotation.z += 0.022 * Math.sin(phase(0.3)) * amp * k;
         // 腳往後收
         for (const f of model.pivots.feet) f.g.rotation.z = -78 * DEG * k + Math.sin(F.t * 2.2 + f.side) * 0.06 * k * wob;
         // 脖子：游泳往前看；有寶寶時低頭看牠
         let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 54 : 74) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
         if (ex > 0.02 && S.layer) bT = 0;
         F.bend = Math.abs(bT - F.bend) < 0.003 ? bT : approach(F.bend, bT, S.layer ? 9 : 2.6, dt);
-        const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
         model.setBend(F.bend, seeIn);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;

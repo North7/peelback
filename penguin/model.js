@@ -15,7 +15,7 @@ export async function preload(onp) {
   [BIN] = await loadBins([SK_ZIP], onp);
 }
 export const SCALE = 4;
-const PIVOT = {wings: [0, 0.79, 0.118], wingBones: [0, 0.79, 0.118], feet: [-0.012, 0.062, 0.067]}; // 肩膀、腳踝（右邊；左邊 z 相反）
+const PIVOT = {wings: [0, 0.79, -0.118], wingBones: [0, 0.79, -0.118], feet: [-0.012, 0.062, -0.067]}; // 肩膀、腳踝（模型檔裡的那一邊，z 是負的；鏡射的另一邊 z 相反）
 const NO_BEND = ['wings', 'wingBones', 'feet', 'tail', 'chick']; // 脖子彎的時候不用跟著彎形狀的（翅膀是整支跟著肩膀移）
 
 const arr = (T, off, n) => new T(BIN.buffer, BIN.byteOffset + off, n);
@@ -103,12 +103,12 @@ export function buildPenguin() {
   const SOFT = ['feather', 'flipper', 'white_feather', 'black_feather', 'chick', 'down'];
   const uSoft = {value: 1}; // 那圈柔光的強度（晚上、深海調小）
   const soften = (m, name) => {
-    const detail = name !== 'feather';
+    const detail = name !== 'feather', moves = name === 'flipper'; // 翅膀會彎：紋路照沒彎之前的位置貼，才不會在表面上滑
     m.roughness = 1;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uDet = {value: T.feather};
       sh.uniforms.uSoft = uSoft;
-      sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position; vON = normal;');
+      sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + (moves ? 'attribute vec3 rest; attribute vec3 restN;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ' + (moves ? 'vOP = rest; vON = restN;' : 'vOP = position; vON = normal;'));
       sh.fragmentShader = 'varying vec3 vOP; varying vec3 vON; uniform sampler2D uDet; uniform float uSoft;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + (detail ? `{
           vec2 q = abs(vON.z) > abs(vON.x) ? vOP.xy : vOP.zy;
@@ -124,9 +124,10 @@ export function buildPenguin() {
         }
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'soft' + detail;
+    m.customProgramCacheKey = () => 'soft' + detail + moves;
   };
   const bend = {outer: [], inner: []};
+  const wing = {skin: [], bone: []};
 
   // 同一個零件、同一邊的網格和羽片合成一塊；翅膀、腳另外包一層轉軸
   const slot = new Map();
@@ -156,6 +157,8 @@ export function buildPenguin() {
       const s = slotOf(g.part, side, [g.ex[0], g.ex[1], g.ex[2] * (side || 1)]);
       s.meshes.push(m);
       s.hold.add(m);
+      if (g.part === 'wings') wing.skin.push({m, f: -(side || 1)});
+      if (g.part === 'wingBones') wing.bone.push({m, f: -(side || 1)});
       if (['head', 'beak', 'eyes', 'belly', 'back'].includes(g.part)) bend.outer.push({m});
       else if (!NO_BEND.includes(g.part)) bend.inner.push({m});
     }
@@ -223,6 +226,7 @@ export function buildPenguin() {
         s.meshes.push(im);
         s.hold.add(im);
         feathers.push({im, grow, part: g.part});
+        if (g.part === 'wings') wing.skin.push({m: im, inst: true, f: -f});
         if (['head', 'belly', 'back'].includes(g.part)) bend.outer.push({m: im, inst: true});
         else if (g.part === 'down') bend.inner.push({m: im, inst: true});
       }
@@ -326,7 +330,94 @@ export function buildPenguin() {
       doneIn = A;
     }
   };
+  // ---- 翅膀：從肩膀到翼尖切成很多小段，每段各自轉一點，整支才會彎、會扭（只算 z 是正的那一邊，f＝1；另一邊鏡射） ----
+  const WN = 72, WY1 = 0.28, [WX, WY] = PIVOT.wings, WZ = -PIVOT.wings[2];
+  const stOf = (y) => Math.min(WN, Math.max(0, ((WY - y) / (WY - WY1)) * WN));
+  // 翅膀的中線：每一段取前後緣、內外面的中間
+  const mid = [];
+  {
+    const a = wing.skin.find((w) => !w.inst && w.f === 1).m.geometry.attributes.position.array;
+    const box = Array.from({length: WN + 1}, () => [9, -9, 9, -9]);
+    for (let i = 0; i < a.length; i += 3)
+      for (let d = -2; d <= 2; d++) {
+        const b = box[Math.round(stOf(a[i + 1])) + d];
+        if (b) (b[0] = Math.min(b[0], a[i])), (b[1] = Math.max(b[1], a[i])), (b[2] = Math.min(b[2], a[i + 2])), (b[3] = Math.max(b[3], a[i + 2]));
+      }
+    let last = [WX, WZ];
+    for (let i = 0; i <= WN; i++) {
+      const b = box[i];
+      if (b[0] < 9) last = [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2];
+      mid.push(new THREE.Vector3(last[0], WY + ((WY1 - WY) * i) / WN, last[1]));
+    }
+    for (let r = 0; r < 6; r++) for (let i = 1; i < WN; i++) (mid[i].x = (mid[i - 1].x + 2 * mid[i].x + mid[i + 1].x) / 4), (mid[i].z = (mid[i - 1].z + 2 * mid[i].z + mid[i + 1].z) / 4);
+  }
+  // 收著的時候翅膀根部是斜斜往外的，張開時要拉直，記下每一段斜多少
+  const slope = mid.map((_, i) => {
+    const a = mid[Math.max(0, i - 2)], b = mid[Math.min(WN, i + 2)];
+    return Math.atan2(b.z - a.z, a.y - b.y);
+  });
+  for (const w of [...wing.skin, ...wing.bone]) {
+    const a = w.inst ? w.m.instanceMatrix.array : w.m.geometry.attributes.position.array, st = w.inst ? 16 : 3, oy = w.inst ? 13 : 1;
+    w.src = a.slice();
+    w.at = new Float32Array(a.length / st);
+    for (let i = 0; i < w.at.length; i++) w.at[i] = stOf(a[i * st + oy]);
+    w.m.frustumCulled = false;
+    if (w.inst) w.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    else {
+      const G = w.m.geometry;
+      w.nsrc = G.attributes.normal.array.slice();
+      G.setAttribute('rest', new THREE.BufferAttribute(w.src, 3));
+      G.setAttribute('restN', new THREE.BufferAttribute(w.nsrc, 3));
+      G.boundingSphere = new THREE.Sphere(new THREE.Vector3(WX, WY, WZ * w.f), 0.62); // 點得到的範圍：翅膀伸到哪都算
+    }
+  }
+  const seg = new Float32Array((WN + 1) * 12); // 每段：3×3 轉多少 ＋ 位移
+  const wq = new THREE.Quaternion(), wp = new THREE.Vector3(), wd = new THREE.Vector3(), wm = new THREE.Matrix4();
+  /** turn(s, q, slope)：把離肩膀 s（0～1）那一段要轉的角度寫進 q；inner＝骨頭也要動（看得到的時候才算） */
+  const setWings = (turn, inner) => {
+    wp.set(WX, WY, WZ);
+    wd.copy(mid[0]).sub(wp);
+    for (let i = 0; i <= WN; i++) {
+      turn(i / WN, wq, slope[i]);
+      wp.add(wd.applyQuaternion(wq));
+      const e = wm.makeRotationFromQuaternion(wq).elements, c = mid[i], o = i * 12;
+      for (let r = 0; r < 3; r++) {
+        seg[o + r * 4] = e[r];
+        seg[o + r * 4 + 1] = e[r + 4];
+        seg[o + r * 4 + 2] = e[r + 8];
+        seg[o + r * 4 + 3] = wp.getComponent(r) - (e[r] * c.x + e[r + 4] * c.y + e[r + 8] * c.z);
+      }
+      if (i < WN) wd.copy(mid[i + 1]).sub(c);
+    }
+    const t = new Float32Array(12);
+    for (const w of inner ? [...wing.skin, ...wing.bone] : wing.skin) {
+      const s = w.src, f = w.f, n = w.at.length, a = w.inst ? w.m.instanceMatrix.array : w.m.geometry.attributes.position.array, nn = w.inst ? null : w.m.geometry.attributes.normal.array, ns = w.nsrc;
+      for (let i = 0; i < n; i++) {
+        const u = w.at[i], j = Math.min(WN - 1, u | 0), k = u - j, o = j * 12;
+        for (let q = 0; q < 12; q++) t[q] = seg[o + q] + (seg[o + q + 12] - seg[o + q]) * k;
+        if (w.inst) {
+          const m = i * 16;
+          for (let q = 0; q < 16; q += 4) {
+            const x = s[m + q], y = s[m + q + 1], z = s[m + q + 2] * f, h = q === 12 ? 1 : 0;
+            a[m + q] = t[0] * x + t[1] * y + t[2] * z + t[3] * h;
+            a[m + q + 1] = t[4] * x + t[5] * y + t[6] * z + t[7] * h;
+            a[m + q + 2] = (t[8] * x + t[9] * y + t[10] * z + t[11] * h) * f;
+          }
+        } else {
+          const m = i * 3, x = s[m], y = s[m + 1], z = s[m + 2] * f, X = ns[m], Y = ns[m + 1], Z = ns[m + 2] * f;
+          a[m] = t[0] * x + t[1] * y + t[2] * z + t[3];
+          a[m + 1] = t[4] * x + t[5] * y + t[6] * z + t[7];
+          a[m + 2] = (t[8] * x + t[9] * y + t[10] * z + t[11]) * f;
+          nn[m] = t[0] * X + t[1] * Y + t[2] * Z;
+          nn[m + 1] = t[4] * X + t[5] * Y + t[6] * Z;
+          nn[m + 2] = (t[8] * X + t[9] * Y + t[10] * Z) * f;
+        }
+      }
+      if (w.inst) w.m.instanceMatrix.needsUpdate = true;
+      else w.m.geometry.attributes.position.needsUpdate = w.m.geometry.attributes.normal.needsUpdate = true;
+    }
+  };
   // 彎脖子時包圍盒不重算：先放大一點，頭才不會在畫面邊緣被當成看不到
   for (const b of bend.outer) b.m.frustumCulled = false;
-  return {root, att, parts, pieces, feathers, pivots, setBend, uFar, uSoft};
+  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, uFar, uSoft};
 }
