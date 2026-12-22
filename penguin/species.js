@@ -57,11 +57,63 @@ const curve = (ys, vs, y) => {
   for (let i = 1; i < ys.length; i++) if (y < ys[i]) return vs[i - 1] + (vs[i] - vs[i - 1]) * ss(ys[i - 1], ys[i], y);
   return vs[vs.length - 1];
 };
+/** 身體坐低一點：真的企鵝站著時肚子的羽毛幾乎垂到腳背，腿只露出短短一截，羽毛在腳跟散開，尾巴碰到地。
+ *  建模時腿露太長，像兩根柱子；這裡把身體下半段往下垂（腳不動）。就地改 p、法線 n、沿表面的方向 t。 */
+const LOW = 0.05, STILL = ['feet', 'chick', 'head', 'beak', 'eyes'];
+const RUMP = ['back', 'belly', 'down', 'fat'], TD = [-0.6, -0.8]; // 尾巴朝哪裡長（往後下方）
+export function settle(part, leg, p, n, t) {
+  const wing = part === 'wings' || part === 'wingBones';
+  if (STILL.includes(part) || (p[1] > 0.5 && !wing)) return;
+  const move = (q) => {
+    let [x, y, z] = q;
+    if (wing) {
+      // 翅膀：肩膀窄、手肘那裡最寬，前緣往前鼓，越往翼尖越窄、微微往後彎，中段順著身體鼓出去、尖端收回來
+      const u = clamp((0.8 - y) / 0.516, 0, 1), c = curve([0, 0.2, 0.42, 0.7, 0.9, 1], [0.84, 1.02, 1.04, 0.84, 0.62, 0.5], u);
+      return [0.004 + (x - 0.004) * c + 0.014 * Math.sin(Math.PI * u) - 0.034 * u ** 3, y, z + Math.sign(z) * (0.006 * Math.sin(Math.PI * u) - 0.012 * u * u)];
+    }
+    if (leg) {
+      // 上面往外張開接到肚子，像倒過來的錐子；最下面的羽毛在腳跟散開
+      const g = 1 - ss(0.022, 0.06, y), up = ss(0.045, 0.115, y) * (1 - ss(0.14, 0.22, y)), cz = 0.07 * Math.sign(z), k = 1 + 0.1 * g + 0.34 * up;
+      return [-0.004 + (x + 0.004) * k - 0.004 * g, y - 0.014 * g, cz + (z - cz) * k];
+    }
+    if (RUMP.includes(part)) {
+      // 屁股往尾巴的方向收成一個尖尖的錐形，羽毛順著包住尾巴的根部
+      const a = x + 0.092, b = y - 0.155, r = 0.062 * Math.exp(-((z / 0.055) ** 2) - (a * a + b * b) / 0.048 ** 2);
+      (x += TD[0] * r), (y += TD[1] * r);
+    } else if (part === 'tail') {
+      // 上下兩層尾羽併攏成一片，根部收窄
+      const a = x + 0.087, b = y - 0.177, l = a * TD[0] + b * TD[1], h = a * TD[1] - b * TD[0];
+      (x = -0.087 + l * TD[0] + h * 0.45 * TD[1]), (y = 0.177 + l * TD[1] - h * 0.45 * TD[0]), (z *= 0.72 + 0.2 * ss(0.03, 0.15, l));
+    }
+    let d = LOW * (1 - ss(0.1, 0.48, y));
+    if (part === 'legBones' || part === 'legMuscle') d *= ss(0.05, 0.22, y); // 腳踝留在原地
+    else if (part === 'tail') d *= 0.86;
+    const w = part === 'tail' || part === 'tailBone' ? 1 : 1 + 0.06 * (1 - ss(0.12, 0.4, y));
+    return [x * w, y - d, z * w];
+  };
+  const a = move(p), h = 1e-3;
+  for (const [v, tangent] of [[t, true], [n, false]]) {
+    if (!v) continue;
+    // 往上一點點、往旁邊一點點各差多少：方向跟著形狀變
+    const J = [0, 1, 2].map((i) => { const q = [...p]; q[i] += h; return move(q).map((c, r) => (c - a[r]) / h); });
+    if (tangent) {
+      const o = [0, 1, 2].map((r) => J[0][r] * v[0] + J[1][r] * v[1] + J[2][r] * v[2]);
+      (v[0] = o[0]), (v[1] = o[1]), (v[2] = o[2]);
+    } else {
+const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const A = X(J[1], J[2]), B = X(J[2], J[0]), C = X(J[0], J[1]), o = [0, 1, 2].map((r) => A[r] * v[0] + B[r] * v[1] + C[r] * v[2]), l = Math.hypot(...o) || 1;
+      (v[0] = o[0] / l), (v[1] = o[1] / l), (v[2] = o[2] / l);
+    }
+  }
+  (p[0] = a[0]), (p[1] = a[1]), (p[2] = a[2]);
+}
+
 const TOP = 1.05, A0 = -0.1, A1 = 1.2, N = 520;
-const WING = [0, 0.79], TAIL = [-0.075, 0.165]; // 肩膀、尾巴根部
+const WING = [0, 0.79], TAIL = [-0.075, 0.125]; // 肩膀、尾巴根部
 /** 身體前後的中線（皇帝企鵝的側面量的） */
 const mid = (y) => curve([0, 0.1, 0.3, 0.6, 0.8, 0.9, 1], [-0.01, -0.01, 0.0, 0.015, 0.03, 0.045, 0.05], y);
 
+const FOOT = ['feet', 'legs', 'legBones', 'legMuscle', 'chick']; // 這些照腳的大小放大
 /** 做一個變形：pt(part, p, n) 就地改 p（和法線 n）；y(h) 只算高度。沒有 SHAPE（皇帝企鵝）就什麼都不改。 */
 export function makeWarp(id) {
   const s = SHAPE[id];
@@ -79,7 +131,7 @@ export function makeWarp(id) {
   }
   const body = (TOP - fixed) / free;
   const T = {};
-  for (const k of ['H', 'dH', 'X', 'dX', 'C', 'dC', 'kx', 'dkx', 'kz', 'dkz']) T[k] = new Float32Array(N + 1);
+  for (const k of ['H', 'dH', 'X', 'dX', 'C', 'dC', 'kx', 'dkx', 'kz', 'dkz', 'bx', 'dbx', 'bz', 'dbz']) T[k] = new Float32Array(N + 1);
   let H = 0;
   for (let i = 0; i <= N; i++) {
     const y = A0 + i * dy, [h, f] = w(y);
@@ -88,11 +140,12 @@ export function makeWarp(id) {
     H += (() => { const [a, b] = w(y + dy / 2); return (a * s.head + b * s.foot + (1 - a - b) * body) * dy; })();
     const ys = [0.12, 0.34, 0.66, 0.85];
     const kx = curve(ys, s.deep, y) * (1 - h - f) + h * s.head + f * s.foot, kz = curve(ys, s.wide, y) * (1 - h - f) + h * s.head + f * (0.5 + 0.5 * s.foot);
+    (T.bx[i] = curve(ys, s.deep, y) * (1 - h) + h * s.head), (T.bz[i] = curve(ys, s.wide, y) * (1 - h) + h * s.head); // 身體自己的：不跟著腳放大
     (T.kx[i] = kx), (T.kz[i] = kz), (T.C[i] = mid(y)), (T.X[i] = mid(y) + s.lean * ss(0.5, 0.95, y));
   }
   const at0 = T.H[Math.round(-A0 / dy)];
   for (let i = 0; i <= N; i++) T.H[i] -= at0;
-  for (const [a, b] of [['X', 'dX'], ['C', 'dC'], ['kx', 'dkx'], ['kz', 'dkz']]) for (let i = 0; i <= N; i++) T[b][i] = (T[a][Math.min(N, i + 1)] - T[a][Math.max(0, i - 1)]) / (dy * (Math.min(N, i + 1) - Math.max(0, i - 1)));
+  for (const [a, b] of [['X', 'dX'], ['C', 'dC'], ['kx', 'dkx'], ['kz', 'dkz'], ['bx', 'dbx'], ['bz', 'dbz']]) for (let i = 0; i <= N; i++) T[b][i] = (T[a][Math.min(N, i + 1)] - T[a][Math.max(0, i - 1)]) / (dy * (Math.min(N, i + 1) - Math.max(0, i - 1)));
   const get = (k, y) => {
     const u = clamp((y - A0) / dy, 0, N - 1e-3), i = u | 0;
     return T[k][i] + (T[k][i + 1] - T[k][i]) * (u - i);
@@ -114,10 +167,18 @@ export function makeWarp(id) {
       p[0] = TAIL[0] + cu * dx + su * d;
       p[1] = TAIL[1] - su * dx + cu * d;
       for (const v of [n, t]) if (v) { const a = v[0], b = v[1]; (v[0] = cu * a + su * b), (v[1] = -su * a + cu * b); }
+    } else if (up > 0.01 && RUMP.includes(part)) {
+      // 尾巴翹起來，包住根部的羽毛也跟著往上抬
+      const g = 1.7 * up * Math.exp(-((p[2] / 0.07) ** 2) - ((p[0] + 0.125) ** 2 + (p[1] - 0.075) ** 2) / 0.055 ** 2), c = Math.cos(g), e = Math.sin(g), dx = p[0] - TAIL[0], d = p[1] - TAIL[1];
+      p[0] = TAIL[0] + c * dx + e * d;
+      p[1] = TAIL[1] - e * dx + c * d;
+      for (const v of [n, t]) if (v) { const a = v[0], b = v[1]; (v[0] = c * a + e * b), (v[1] = -e * a + c * b); }
     }
     const [x, y, z] = p;
-    const kx = get('kx', y), kz = get('kz', y), hy = get('dH', y), c = get('C', y);
-    const xy = get('dX', y) + get('dkx', y) * (x - c) - kx * get('dC', y), zy = get('dkz', y) * z;
+    const f = part === 'legs' ? 1 - ss(0.035, 0.1, y) : FOOT.includes(part) ? 1 : 0; // 褲管下面跟腳、上面跟身體
+    const two = (k, h) => get(k + 'k' + h, y) * f + get(k + 'b' + h, y) * (1 - f);
+    const kx = two('', 'x'), kz = two('', 'z'), hy = get('dH', y), c = get('C', y);
+    const xy = get('dX', y) + two('d', 'x') * (x - c) - kx * get('dC', y), zy = two('d', 'z') * z;
     p[0] = get('X', y) + kx * (x - c);
     p[1] = get('H', y);
     p[2] = kz * z;

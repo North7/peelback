@@ -347,7 +347,10 @@ ${
   );
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0, 0.5, 4.5);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const last = new OutputPass();
+  // 畫布一律不透明：毛的邊緣有半透明，不然網頁的底色會從後面透出來，輪廓多一圈白點
+  last.material.fragmentShader = last.material.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = 1.0;\n}');
+  composer.addPass(last);
 
   const accent = new THREE.Color();
   const bgCol = new THREE.Color();
@@ -1169,7 +1172,7 @@ ${
         else if (m.emissive && b.emissive && !m.emissiveMap) {
           m.emissive.copy(b.emissive);
           const ei = lamp ? lamp.off + (lamp.on - lamp.off) * lv : b.ei;
-          if (sel) m.emissive.addScalar(pulse / Math.max(0.2, ei));
+          if (sel && !V.noGlow?.includes(p.id)) m.emissive.addScalar(pulse / Math.max(0.2, ei));
           m.emissiveIntensity = ei;
         }
         if (b.color && m.blending !== THREE.AdditiveBlending) m.color.copy(b.color).lerp(bgCol, sel ? 0 : 0.62 * S.dimK);

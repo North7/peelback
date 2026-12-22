@@ -10,7 +10,9 @@ import T_SKIN from './sk/tex/skin.jpg';
 import T_SKIN_N from './sk/tex/skin_n.jpg';
 import T_CARD from './sk/tex/card.png';
 import {loadBin, loadBins} from '../kit/load.js';
-import {FILES, SHAPE, makeWarp} from './species.js';
+import {furry, coat} from './fur.js';
+import {makeChick} from './chick.js';
+import {FILES, SHAPE, makeWarp, settle} from './species.js';
 let BIN = null;
 export async function preload(onp) {
   [BIN] = await loadBins([SK_ZIP], onp);
@@ -73,6 +75,14 @@ function geoOf(g, flip, B = BIN) {
   const n8 = arr(Int8Array, g.nor, g.nv * 3, B);
   const nor = new Float32Array(g.nv * 3);
   for (let i = 0; i < nor.length; i++) nor[i] = n8[i] / 127;
+  if (B === BIN) {
+    const p = [0, 0, 0], n = [0, 0, 0], leg = g.mat === 'white_feather';
+    for (let i = 0; i < pos.length; i += 3) {
+      for (let q = 0; q < 3; q++) (p[q] = pos[i + q]), (n[q] = nor[i + q]);
+      settle(g.part, leg, p, n);
+      for (let q = 0; q < 3; q++) (pos[i + q] = p[q]), (nor[i + q] = n[q]);
+    }
+  }
   const src = g.idx16 !== undefined ? arr(Uint16Array, g.idx16, g.ni, B) : arr(Uint32Array, g.idx, g.ni, B);
   const idx = src.slice();
   if (flip) {
@@ -158,6 +168,8 @@ export function buildPenguin() {
     if (hasCol) (m.vertexColors = true), m.color.set('#ffffff');
     if (name === 'feather') Object.assign(m, {map: T.feather, normalMap: T.featherN, roughness: 0.72}), m.color.set('#ffffff'), m.normalScale.set(0.9, 0.9);
     if (['foot', 'claw', 'beak', 'beak_plate'].includes(name)) Object.assign(m, {map: T.skin, normalMap: T.skinN}), m.color.set('#ffffff'), (m.onBeforeCompile = (sh) => mixMap(sh, uPrev.skin, true)), (m.customProgramCacheKey = () => 'skinmix');
+    if (name === 'white_feather') m.color.set('#fbfaf6'); // 腿和肚子是同一種白
+    if (name === 'foot' || name === 'beak' || name === 'claw') hide(m, name);
     if (name === 'air') Object.assign(m, {transparent: true, opacity: d.alpha, depthWrite: false});
     if (name === 'eye' || name === 'chick_eye') m.envMapIntensity = 1.6;
     if (name === 'eye') eyeball(m);
@@ -166,6 +178,46 @@ export function buildPenguin() {
   };
   // 絨毛感：不要亮點（沒有鏡面反光），邊緣有一圈柔柔的光；沒有自己貼圖的（翅膀、褲管、尾巴、寶寶）借身體的羽絲紋路
   const SOFT = ['feather', 'flipper', 'white_feather', 'black_feather', 'chick', 'down'];
+  // 腳的皮：乾乾的，腳趾上一節一節的橫紋、一片一片的鱗，凹的地方卡著灰；嘴巴和爪子是角質，有直的細紋
+  const hide = (m, name) => {
+    const was = m.onBeforeCompile, foot = name === 'foot';
+    if (foot) m.normalScale.set(1.5, 1.5);
+    m.onBeforeCompile = (sh, r) => {
+      was.call(m, sh, r);
+      sh.vertexShader = 'varying vec3 vHP, vHN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHP = position; vHN = normal;');
+      sh.fragmentShader = `varying vec3 vHP, vHN;
+        float hh(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float hn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(hh(i), hh(i + vec3(1,0,0)), f.x), mix(hh(i + vec3(0,1,0)), hh(i + vec3(1,1,0)), f.x), f.y), mix(mix(hh(i + vec3(0,0,1)), hh(i + vec3(1,0,1)), f.x), mix(hh(i + vec3(0,1,1)), hh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float hideH;\n` + sh.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float soft = hn(vHP * 55.0), fine = hn(vHP * 420.0);
+          ${foot ? `
+          float s = vHP.x * 150.0 + 0.7 * hn(vHP * 90.0), band = abs(fract(s) - 0.5) * 2.0; // 橫紋
+          float toe = smoothstep(0.075, 0.105, vHP.x) * smoothstep(0.1, 0.7, vHN.y) * (0.5 + 0.7 * soft), keep = 1.0 - smoothstep(0.25, 0.7, fwidth(s));
+          float groove = smoothstep(0.62, 1.0, band) * toe * keep;
+          hideH = (fine * 0.35 - groove * 1.4 + soft * 0.4) * 0.0009;
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb *= 0.72 + 0.50 * soft + 0.22 * (fine - 0.5);
+          diffuseColor.rgb *= 1.0 - 0.34 * groove;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.145, 0.13) + diffuseColor.rgb * 0.7, (0.10 + 0.22 * smoothstep(0.45, 0.8, soft)) * smoothstep(0.1, 0.9, vHN.y)); // 上面沾了灰
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * vec3(1.05, 0.98, 0.95), 0.12);`
+          : `
+          float line = hn(vHP * vec3(70.0, 900.0, 900.0));
+          hideH = (line * 0.5 + fine * 0.25) * 0.00035;
+          diffuseColor.rgb *= 0.78 + 0.30 * line + 0.18 * soft;`}
+        }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = clamp(${foot ? '0.80 + 0.18 * hn(vHP * 160.0)' : '0.42 + 0.26 * hn(vHP * 130.0)'}, 0.0, 1.0);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float dt = dot(sx, r1); vec2 dh = vec2(dFdx(hideH), dFdy(hideH)) * 4.0; // 模型放大四倍
+          normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2));
+        }`);
+    };
+    m.customProgramCacheKey = () => 'hide' + name;
+  };
   const uBlink = {value: 0}, uIris = {value: new THREE.Color(IRIS.emperor)}, uLid = {value: new THREE.Color('#17181b')};
   const eyeball = (m) => {
     m.roughness = 0.04;
@@ -187,7 +239,7 @@ export function buildPenguin() {
   };
   const uSoft = {value: 1}; // 那圈柔光的強度（晚上、深海調小）
   const soften = (m, name) => {
-    const detail = name !== 'feather', moves = name === 'flipper'; // 翅膀會彎：紋路照沒彎之前的位置貼，才不會在表面上滑
+    const detail = name !== 'feather', moves = name === 'flipper', scaly = moves; // 翅膀會彎：紋路照沒彎之前的位置貼，才不會在表面上滑
     m.roughness = 1;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uDet = {value: T.feather};
@@ -205,8 +257,16 @@ export function buildPenguin() {
           vec3 dark = texture2D(uDet, vec2(0.02 + 0.13 * w.x, 0.46 + 0.22 * w.y)).rgb;
           float isDark = 1.0 - smoothstep(0.05, 0.25, diffuseColor.g);
           diffuseColor.rgb = mix(diffuseColor.rgb * pale, mix(diffuseColor.rgb, dark, 0.25), isDark);
+          ${scaly ? `// 翅膀上的羽毛很小、像魚鱗一排一排，尖端淺一點
+          vec2 g = vOP.xy * vec2(300.0, 210.0) + 1.1 * vec2(fn(vOP.xy * 90.0), fn(vOP.xy * 90.0 + 31.0)); g.x += 0.5 * mod(floor(g.y), 2.0);
+          vec2 gf = fract(g) - 0.5; float gpx = max(fwidth(g.x), fwidth(g.y));
+          float tipK = smoothstep(0.42, 0.10, length(gf * vec2(1.0, 1.15) + vec2(0.0, 0.16))) * (0.6 + 0.8 * fh(floor(g)));
+          diffuseColor.rgb += mix(vec3(-0.02), vec3(0.026, 0.030, 0.036), isDark) * mix(tipK, 0.3, smoothstep(0.3, 0.9, gpx));` : ''}
         }` : '') + `
         float darkK = 1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));
+        // 真的黑羽毛不是全黑：帶一點灰，一絲一絲深淺不同
+        float strand = fn(vec2(atan(vOP.z, vOP.x - 0.03) * 95.0, vOP.y * 70.0 + vOP.x * 60.0));
+        diffuseColor.rgb += vec3(0.0095, 0.0100, 0.0112) * darkK * (0.35 + 1.3 * strand);
         {
           // 羽毛一撮一撮、順著往下長：深淺有一點不一樣，不是整片同一個顏色
           float ang = atan(vOP.z, vOP.x) * 4.0;
@@ -218,14 +278,14 @@ export function buildPenguin() {
           // 深色的羽毛整齊貼著，迎光那邊有一大片柔柔的光澤（照身體的方向算，不看羽絲，才不會閃）
           #if NUM_DIR_LIGHTS > 0
           vec3 nB = normalize(vNormal), lB = directionalLights[0].direction, hB = normalize(lB + normalize(vViewPosition));
-          outgoingLight += directionalLights[0].color * vec3(0.80, 0.92, 1.10) * 0.022 * darkK * pow(max(dot(nB, hB), 0.0), 7.0) * smoothstep(-0.1, 0.4, dot(nB, lB));
+          outgoingLight += directionalLights[0].color * vec3(0.80, 0.92, 1.10) * 0.020 * darkK * (0.25 + 1.1 * strand) * pow(max(dot(nB, hB), 0.0), 4.0) * smoothstep(-0.1, 0.4, dot(nB, lB));
           #endif
           float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
           outgoingLight = (outgoingLight - totalSpecular * 0.35) * (1.0 + 0.12 * rim) + (diffuseColor.rgb * 0.06 + vec3(0.012, 0.014, 0.018)) * rim * uSoft;
         }
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'soft' + detail + moves;
+    m.customProgramCacheKey = () => 'soft' + detail + moves + scaly;
   };
   const all = []; // 換種類時要改形狀的：原來的形狀第一次換的時候記下來
   const bend = {outer: [], inner: []};
@@ -253,7 +313,7 @@ export function buildPenguin() {
   };
   const sidesOf = (g) => (g.mirror ? [1, -1] : [0]);
   for (const g of META.groups)
-    for (const side of sidesOf(g)) {
+    for (const side of g.part === 'chick' ? [] : sidesOf(g)) {
       const m = new THREE.Mesh(geoOf(g, side === -1), matOf(g.mat, g.col !== undefined));
       m.castShadow = m.receiveShadow = true;
       const s = slotOf(g.part, side, [g.ex[0], g.ex[1], g.ex[2] * (side || 1)]);
@@ -265,14 +325,40 @@ export function buildPenguin() {
       if (['head', 'beak', 'eyes', 'belly', 'back'].includes(g.part)) bend.outer.push({m});
       else if (!NO_BEND.includes(g.part)) bend.inner.push({m});
     }
+  // ---- 短絨毛：頭上像絲絨，身體上短短一層貼著往下倒 ----
+  const furs = [], furM = {};
+  const COAT = {head: {n: 12, dens: 1150, lay: 0.75, long: 2.6, root: 0.60, tip: 1.22, curl: 1.6}, body: {n: 9, dens: 820, lay: 0.85, long: 3.0, root: 0.80, tip: 1.05, curl: 2.0}};
+  for (const s of slot.values())
+    for (const m of [...s.meshes]) {
+      const o = all.find((v) => v.m === m);
+      if (!((o.mat === 'feather' && ['head', 'belly', 'back'].includes(o.part)) || o.mat === 'white_feather' || (o.part === 'head' && o.mat === 'black_feather' && META.groups[o.gi].name === 'head'))) continue;
+      const kind = o.part === 'head' ? 'head' : 'body', G = m.geometry, p = G.attributes.position.array, n = p.length / 3, len = new Float32Array(n), nv = META.groups[o.gi].nv;
+      for (let i = 0; i < Math.min(n, nv); i++) {
+        const x = p[i * 3], y = p[i * 3 + 1];
+        if (kind === 'head') len[i] = (o.mat === 'black_feather' ? 0.0016 : 0.0024 + 0.0014 * ss01((0.15 - x) / 0.12)) * ss01((Math.hypot(x - 0.1454, y - 0.9915) - 0.0075) / 0.009);
+        else len[i] = 0.0040 + 0.0035 * (1 - ss01((y - 0.05) / 0.15));
+      }
+      G.setAttribute('aLen', new THREE.BufferAttribute(len, 1));
+      G.setAttribute('aRest', new THREE.BufferAttribute(p.slice(), 3));
+      const key = kind + o.mat;
+      if (!furM[key]) {
+        const c = m.material.clone();
+        (c.onBeforeCompile = m.material.onBeforeCompile), (c.customProgramCacheKey = m.material.customProgramCacheKey);
+        furM[key] = furry(c, COAT[kind]);
+      }
+      const im = coat(G, furM[key], COAT[kind].n);
+      s.meshes.push(im);
+      s.hold.add(im);
+      furs.push({im, m, n: COAT[kind].n, layers: furM[key].userData.setLayers});
+    }
   // ---- 羽片 ----
   const feathers = [];
   const uFar = {value: 0}; // 1＝離得很遠：羽片不看單根羽絲，用平均的顏色和身體的方向
   const geos = [cardGeo(0), cardGeo(1), cardGeo(2)];
-  const M4 = new THREE.Matrix4();
+  const M4 = new THREE.Matrix4(), sP = [0, 0, 0], sN = [0, 0, 0], sT = [0, 0, 0];
   const vT = new THREE.Vector3(), vN = new THREE.Vector3(), vB = new THREE.Vector3(), vP = new THREE.Vector3(), col = new THREE.Color();
   for (const g of META.cards)
-    for (const side of sidesOf(g)) {
+    for (const side of g.part === 'chick' ? [] : sidesOf(g)) {
       const pos = dequant(g, g.n), nor = arr(Int8Array, g.nor, g.n * 3), tan = arr(Int8Array, g.tan, g.n * 3), c = arr(Uint8Array, g.col, g.n * 3), sz = arr(Uint8Array, g.size, g.n * 2);
       const light = g.light != null ? arr(Uint8Array, g.light, g.n) : null;
       const f = side || 1;
@@ -289,8 +375,9 @@ export function buildPenguin() {
           sh.uniforms.uGrow = grow;
           sh.uniforms.uFar = uFar;
           sh.uniforms.uKeep = {value: g.name === 'fur_bill' ? 1 : 0}; // 嘴巴根部的短毛一直留著
+          sh.uniforms.uRim = {value: g.part === 'wings' ? 0 : 1}; // 翅膀邊緣是平滑的，遠看不要一點一點翹出來
           sh.uniforms.uAvg = {value: [0.93, 0.4, 0.85][kind]};
-          sh.vertexShader = 'uniform float uGrow; uniform float uFar; uniform float uKeep;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, vec3(0.0, 1.0, 0.0), uFar);').replace('#include <begin_vertex>', `#include <begin_vertex>
+          sh.vertexShader = 'uniform float uGrow; uniform float uFar; uniform float uKeep; uniform float uRim;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, vec3(0.0, 1.0, 0.0), uFar);').replace('#include <begin_vertex>', `#include <begin_vertex>
             transformed *= uGrow;`)
             .replace('#include <project_vertex>', `#include <project_vertex>
             {
@@ -299,7 +386,7 @@ export function buildPenguin() {
               vec3 vT = mat3(modelViewMatrix) * instanceMatrix[0].xyz, vN = normalize(mat3(modelViewMatrix) * instanceMatrix[1].xyz), vB = mat3(modelViewMatrix) * instanceMatrix[2].xyz;
               float L = length(vT), W = length(vB);
               vec3 V = normalize(-root);
-              float edge = (1.0 - smoothstep(0.08, 0.42, abs(dot(vN, V)))) * uGrow;
+              float edge = (1.0 - smoothstep(0.08, 0.42, abs(dot(vN, V)))) * uGrow * uRim;
               vec3 dir = normalize(vT / L + vN * 0.42);
               vec3 tuft = root - vN * L * 0.12 + (dir * position.x * L * 0.85 + normalize(cross(dir, V)) * position.z * W) * edge;
               mvPosition.xyz = mix(mvPosition.xyz, tuft, uFar * (1.0 - uKeep));
@@ -311,12 +398,14 @@ export function buildPenguin() {
         m.customProgramCacheKey = () => 'feather';
         const im = new THREE.InstancedMesh(geos[kind], m, ids.length);
         ids.forEach((i, k) => {
-          vN.set(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2] * f).normalize();
-          vT.set(tan[i * 3], tan[i * 3 + 1], tan[i * 3 + 2] * f);
+          for (let q = 0; q < 3; q++) (sP[q] = pos[i * 3 + q]), (sN[q] = nor[i * 3 + q] / 127), (sT[q] = tan[i * 3 + q] / 127);
+          settle(g.part, g.name === 'fur_leg', sP, sN, sT);
+          vN.set(sN[0], sN[1], sN[2] * f).normalize();
+          vT.set(sT[0], sT[1], sT[2] * f);
           vT.addScaledVector(vN, -vT.dot(vN)).normalize();
           vB.crossVectors(vT, vN);
           const L = (sz[i * 2] / 255) * g.smax[0], W = (sz[i * 2 + 1] / 255) * g.smax[1];
-          vP.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2] * f).addScaledVector(vN, 0.0002);
+          vP.set(sP[0], sP[1], sP[2] * f).addScaledVector(vN, 0.0002);
           M4.makeBasis(vT.multiplyScalar(L), vN.multiplyScalar(L), vB.multiplyScalar(W)).setPosition(vP);
           im.setMatrixAt(k, M4);
           im.setColorAt(k, col.setRGB(toLin(c[i * 3] / 255), toLin(c[i * 3 + 1] / 255), toLin(c[i * 3 + 2] / 255)));
@@ -335,6 +424,14 @@ export function buildPenguin() {
         else if (g.part === 'down') bend.inner.push({m: im, inst: true});
       }
     }
+  // 寶寶：站在大人腳背上，和大人面對同一邊
+  const chick = makeChick();
+  chick.group.position.set(0.146, 0.037, 0);
+  {
+    const s = slotOf('chick', 0, [0.30, 0.02, 0]);
+    s.meshes.push(...chick.meshes);
+    s.hold.add(chick.group);
+  }
   let order = 0;
   const pivots = {wings: [], wingBones: [], feet: []};
   for (const s of slot.values()) {
@@ -355,6 +452,7 @@ export function buildPenguin() {
   const sm = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));
   /** 高度比例 k 的地方彎了幾成：大部分由身體上段慢慢彎，剩下的由頭和脖子交接的地方轉 */
   const share = (k) => 0.65 * sm(k) + 0.35 * sm((k * (Y1 - Y0) + Y0 - YH) / (Y1 - YH));
+  const turnAt = (k) => sm((k - 0.6) / 0.4); // 轉頭主要是脖子在轉，肩膀只帶一點
   // 每一段高度一組：3×3 轉多少 ＋ 那一段中心移到哪裡。順序是點頭 → 轉頭 → 側傾 → 整條彎
   const NK = 12, neck = new Float32Array((N + 1) * NK), FN = 1024, fine = new Float32Array((FN + 1) * NK);
   const nm = new THREE.Matrix4(), nr = new THREE.Matrix4(), nt = new THREE.Vector3(), nc = new THREE.Vector3();
@@ -363,7 +461,7 @@ export function buildPenguin() {
     const dy = (Y1 - Y0) / N;
     nc.set(cx(Y0), Y0, 0);
     for (let i = 0; i <= N; i++) {
-      const k = i / N, up = sm((k - 0.5) / 0.5);
+      const k = i / N, up = turnAt(k);
       nm.makeRotationZ(A * share(k)).multiply(nr.makeRotationX(roll * sm(k))).multiply(nr.makeRotationY(yaw * up)).multiply(nr.makeRotationZ(nod * sm((k - 0.58) / 0.42)));
       const e = nm.elements, o = i * NK;
       for (let r = 0; r < 3; r++) (neck[o + r * 4] = e[r]), (neck[o + r * 4 + 1] = e[r + 4]), (neck[o + r * 4 + 2] = e[r + 8]), (neck[o + r * 4 + 3] = nc.getComponent(r));
@@ -447,10 +545,15 @@ export function buildPenguin() {
       for (const b of bend.outer) apply(b);
       doneOut = v;
     }
-    // 肩膀跟著身體上段移一點，翅膀才不會脫開
+    // 翅膀整支跟著肩膀那一段身體走：位置照身體算，轉頭時肩膀轉多少翅膀就轉多少，才不會在身上滑開
     at(WY);
-    put(sh, 0, WX - cx(WY), 0, 0, true);
-    for (const id of ['wings', 'wingBones']) for (const w of pivots[id]) (w.g.position.x = sh[0]), (w.g.position.y = sh[1]);
+    const ky = (WY - Y0) / (Y1 - Y0);
+    for (const id of ['wings', 'wingBones']) for (const w of pivots[id]) {
+      const z = (w.z0 ??= Math.sign(w.g.position.z));
+      put(sh, 0, WX - cx(WY), 0, z * Math.abs(WZ), true);
+      w.g.position.set(...sh);
+      w.g.rotation.set(v[2] * sm(ky) * 0.5, v[1] * turnAt(ky), 0);
+    }
     if (doIn) {
       for (const b of bend.inner) apply(b);
       doneIn = v;
@@ -603,6 +706,32 @@ export function buildPenguin() {
       f.g.position.set(r.x + 0.012 * s * k + (d?.x || 0), r.y + up + (d?.y || 0), r.z + (d?.z || 0));
     }
   };
+  // 腿的骨頭和肌肉：腳骨整塊跟著腳轉，往上越靠近膝蓋動得越少
+  const legIn = all.filter((o) => (o.part === 'legBones' || o.part === 'legMuscle') && !o.inst).map((o) => ({o}));
+  const lv = new THREE.Vector3();
+  let legInMoved = false;
+  const setLegBones = (on) => {
+    if (morph || (!on && !legInMoved)) return;
+    legInMoved = on;
+    const s = LEG.s, knee = LEG.top + 0.09;
+    for (const l of legIn) {
+      const {o} = l, B = o.m.geometry.attributes.position, a = B.array;
+      l.src ||= a.slice();
+      if (!on) a.set(l.src);
+      else {
+        const f = pivots.feet.find((v) => v.side === (o.side || 1)), r = footRest(f), p = f.g.position, q = f.g.quaternion;
+        const dx = p.x - r.x, dy = p.y - r.y, dz = p.z - r.z;
+        for (let i = 0; i < a.length; i += 3) {
+          const x = l.src[i], y = l.src[i + 1], z = l.src[i + 2], foot = 1 - ss01((y - 0.055 * s) / (0.05 * s)), g = 1 - ss01((y - LEG.low) / (knee - LEG.low));
+          lv.set(x - r.x, y - r.y, z - r.z).applyQuaternion(q).add(p);
+          a[i] = x + dx * g + (lv.x - x - dx * g) * foot;
+          a[i + 1] = y + dy * g + (lv.y - y - dy * g) * foot;
+          a[i + 2] = z + dz * g + (lv.z - z - dz * g) * foot;
+        }
+      }
+      B.needsUpdate = true;
+    }
+  };
   // 彎脖子時包圍盒不重算：先放大一點，頭才不會在畫面邊緣被當成看不到
   for (const b of bend.outer) b.m.frustumCulled = false;
 
@@ -624,40 +753,18 @@ export function buildPenguin() {
       for (let q = 0; q < 3; q++) (a[i + q] = P3[q]), (b[i + q] = N3[q]);
     }
   };
+  const wp0 = (o) => (o.part === 'belly' && (o.mat === 'white_feather' || (o.inst && META.cards[o.card].name === 'fur_leg')) ? 'legs' : o.part); // 褲管算在肚子裡，但大小跟著腳
   const isSkin = (o) => ['foot', 'claw', 'beak', 'beak_plate'].includes(o.mat);
   const lin3 = (o) => new THREE.Color().setRGB(...o);
-  // 寶寶的絨毛：[背, 肚子, 頭]
-  const CHICK = {king: ['#7d5a3c', '#7d5a3c', '#8a6646'], gentoo: ['#85888c', '#f1f0ec', '#6b6e73'], adelie: ['#6a655f', '#77716a', '#4a4744'], african: ['#6b5140', '#d8c9b2', '#5f4838'], little: ['#4f463f', '#d9d2c8', '#4a4441']};
-  const paintChick = (id, o) => {
-    if (!o.inst && o.mat !== 'chick') return;
-    const at = o.inst ? o.m.instanceColor : o.m.geometry.attributes.color;
-    if (!at) return;
-    o.csrc ||= at.array.slice();
-    const c = CHICK[id]?.map((v) => new THREE.Color(v)), P = o.inst ? o.m.instanceMatrix.array : o.m.geometry.attributes.position.array, Q = o.inst ? P : o.m.geometry.attributes.normal.array;
-    const st = o.inst ? 16 : 3, po = o.inst ? 12 : 0, no = o.inst ? 4 : 0, t = new THREE.Color();
-    for (let i = 0; i < at.count; i++) {
-      if (!c) {
-        for (let q = 0; q < 3; q++) at.array[i * 3 + q] = o.csrc[i * 3 + q];
-        continue;
-      }
-      const nx = Q[i * st + no], nl = Math.hypot(nx, Q[i * st + no + 1], Q[i * st + no + 2]) || 1, y = P[i * st + po + 1];
-      const front = ss01((nx / nl - 0.15) / 0.35), head = ss01((y - 0.142) / 0.014), n = 0.9 + 0.2 * ((Math.sin(i * 12.9898) * 43758.5) % 1);
-      t.copy(c[0]).lerp(c[1], front).lerp(c[2], head).multiplyScalar(n);
-      t.toArray(at.array, i * 3);
-    }
-    at.needsUpdate = true;
-  };
   const setSpecies = (id, B) => {
     if (id === species) return;
     // 先回到站好、翅膀收著的樣子，再換
     setBend(0, true);
     setLegs(0);
+    setLegBones(false);
     const W = makeWarp(id), F = FILES[id], M = F?.meta;
+    chick.setKind(id);
     for (const o of all) {
-      if (o.part === 'chick') {
-        paintChick(id, o);
-        continue;
-      }
       if (o.inst) {
         const a = o.m.instanceMatrix.array, c = o.m.instanceColor.array;
         const w = wing.skin.find((x) => x.m === o.m);
@@ -671,7 +778,7 @@ export function buildPenguin() {
           else {
             const L = Math.hypot(s[m], s[m + 1], s[m + 2]), Z = Math.hypot(s[m + 8], s[m + 9], s[m + 10]);
             for (let q = 0; q < 3; q++) (P3[q] = s[m + 12 + q]), (T3[q] = s[m + q] / L), (N3[q] = s[m + 4 + q] / L);
-            W.pt(o.part, P3, N3, T3);
+            W.pt(wp0(o), P3, N3, T3);
             vC.set(...N3).normalize();
             vA.set(...T3).addScaledVector(vC, -vC.dot(vA)).normalize();
             vD.crossVectors(vA, vC);
@@ -699,10 +806,10 @@ export function buildPenguin() {
             o.own?.dispose();
             G = o.own = g ? geoOf(g, o.side === -1, B) : EMPTY();
             const P = G.attributes.position.array, Q = G.attributes.normal?.array;
-            if (Q) warpGeo(W, o.part, P, Q, P, Q);
+            if (Q) warpGeo(W, wp0(o), P, Q, P, Q);
           } else warpGeo(null, o.part, o.src, o.nsrc, G.attributes.position.array, G.attributes.normal.array);
           o.m.geometry = G;
-        } else warpGeo(W, o.part, o.src, o.nsrc, G.attributes.position.array, G.attributes.normal.array);
+        } else warpGeo(W, wp0(o), o.src, o.nsrc, G.attributes.position.array, G.attributes.normal.array);
         for (const k of ['position', 'normal']) if (G.attributes[k]) G.attributes[k].needsUpdate = true;
         // 翅膀外面那一面的深色、尾巴的顏色
         if (o.mat === 'flipper') {
@@ -757,7 +864,7 @@ export function buildPenguin() {
     initWings();
     for (const l of [...legs, ...ankles]) l.src = null;
     for (const f of pivots.feet) f.rest = null;
-    LEG = {top: at('belly', [0, 0.21, 0])[1], low: at('belly', [0, 0.03, 0])[1], s: SHAPE[id]?.foot || 1};
+    LEG = {top: at('legs', [0, 0.21, 0])[1], low: at('legs', [0, 0.03, 0])[1], s: SHAPE[id]?.foot || 1};
     species = id;
   };
   // ---- 慢慢變：記下現在每一點的位置和顏色，換好之後從那裡一點一點移到新的位置 ----
@@ -907,7 +1014,7 @@ export function buildPenguin() {
       const sk = isSkin(o), gg = sk && M ? M.groups.find((k) => k.part === o.part && k.mat === o.mat) : META.groups[o.gi];
       if (!gg) continue;
       const G = geoOf(gg, o.side === -1, sk && M ? B : BIN), P = G.attributes.position.array, Q = G.attributes.normal.array;
-      warpGeo(W, o.part, P, Q, P, Q);
+      warpGeo(W, wp0(o), P, Q, P, Q);
       let m = mats[o.mat];
       if (o.mat === 'feather' || sk) (m = m.clone()), (m.map = sk ? skin : feather), sk && M && (m.normalMap = null);
       if (o.part === 'tail' && M) (m = m.clone()), m.color.copy(lin3(M.tail));
@@ -930,6 +1037,6 @@ export function buildPenguin() {
     g.userData.own = own;
     return g;
   };
-  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, footRest, uBlink, uFar, uSoft, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
+  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, setLegBones, chick, furs, footRest, uBlink, uFar, uSoft, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
 }
 const ss01 = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));

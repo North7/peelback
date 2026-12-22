@@ -22,6 +22,7 @@ export default {
   name: ['皇帝企鵝', 'Emperor penguin'],
   PARTS,
   partText,
+  noGlow: ['chick'], // 寶寶一出來就選著牠，發亮會讓絨毛變成灰濛濛一片
   noDim: ['chick'], // 看寶寶的時候，大企鵝不要變淡
   present: (id) => id !== 'chick' || chickOn,
   build: buildPenguin,
@@ -489,7 +490,6 @@ export default {
       }
       if (F.tall) setTall(false);
       if (S.layer) ctx.setLayer(0);
-      if (S.xray) app.querySelector('[data-act="xray"]').click();
       if (S.selected) ctx.select(null);
       if (F.swim) handlers.swim({quiet: true});
       if (chickOn) setChick(false);
@@ -525,7 +525,7 @@ export default {
     /** 這一格站著、走路的姿勢 */
     const pose = (dt, k, flat, seeIn) => {
       const P = zero(), G = GAIT[S.variant], wob = still.matches ? 0 : 1;
-      if (F.walk && (S.layer || S.xray || F.tall || F.swim || chickOn || flat < 0.999)) stopWalk();
+      if (F.walk && (S.layer || F.tall || F.swim || chickOn || flat < 0.999)) stopWalk();
       // 滑行：走 9 秒、滑 6 秒
       F.walkT = F.walk && F.wk > 0.5 ? F.walkT + dt : F.walk ? F.walkT : 0;
       const lie = F.walk && slides() && wob && F.walkT % 16 > 9.5;
@@ -736,6 +736,7 @@ export default {
           f.g.rotation.set(0, 0, -78 * DEG * tuck + Math.sin(F.t * 2.6 + f.side) * 0.14 * k * wob + (sl ? 0.45 * Math.max(0, Math.sin(F.slT * 7.5 + (f.side > 0 ? 0 : Math.PI))) * sl : 0));
           if (F.plant > 0.001) f.g.quaternion.slerp(off.find((o) => o.side === f.side).q, F.plant);
         }
+        model.setLegBones(seeIn && (F.plant > 0.001 || tuck > 0.002));
         // 脖子：游泳往前看；有寶寶時低頭看牠
         let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 54 : 74) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
         if (sl > 0.2) bT = 70 * DEG;
@@ -762,6 +763,16 @@ export default {
           chickHold.rotation.y = Math.sin(F.t * 1.1) * 0.22 * flat;
           chickHold.rotation.z = Math.sin(F.t * 1.7) * 0.03 * flat;
           chickHold.position.y += (Math.abs(Math.sin(F.t * 2.6)) * 0.004 + Math.abs(Math.sin(F.t * 8)) * 0.018 * hop) * flat;
+          // 高興的時候拍拍小翅膀，隔一陣子張嘴叫
+          const cry = Math.max(0, Math.sin(F.t * 0.62 + 1)) ** 10;
+          model.chick.pose((0.62 + 0.38 * Math.sin(F.t * 17)) * hop + 0.05 + 0.05 * Math.sin(F.t * 1.9), cry * (0.6 + 0.4 * Math.sin(F.t * 15)));
+        }
+        for (const {im, m, n, layers} of model.furs) {
+          layers(im, F.close ? n : Math.ceil(n * 0.55));
+          im.visible = im.material.opacity > 0.97 && !F.mo;
+          im.material.map = m.material.map; // 花紋、底色跟底下的皮膚一樣（換種類時會換）
+          const a = im.material.userData.base?.color, b = m.material.userData.base?.color;
+          if (a && b) a.copy(b);
         }
         // 羽片：零件變淡時縮起來，只留貼圖
         for (const f of model.feathers) {
