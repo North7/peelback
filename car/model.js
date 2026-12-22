@@ -29,7 +29,8 @@ function dequant(buf, off, g) {
   return out;
 }
 import IN_META from './sk/inner.json';
-import {refine, tireGeo, tireMat, splitParts, cutX} from '../kit/geo.js';
+import {refine, tireGeo, tireMat, splitParts} from '../kit/geo.js';
+import {doorInner} from './door.js';
 import CAR_IMG from '../kit/img/car.webp';
 
 export const SCALE = 2;
@@ -886,18 +887,18 @@ export function buildCar() {
       // 後座椅靠門的側墊：是椅子的一部分；安全帶的小扣子：懸在空中，拿掉
       move('doorR' + k, 'int_seats', ['black_base'], (b) => b.min.x < -1.2 && b.max.x < -0.9 && b.max.y - b.min.y > 0.5 && b.max.x - b.min.x < 0.4 && Math.abs(mid(b, 'z')) < 0.62);
       for (const d of ['doorF', 'doorR']) move(d + k, '', ['black_base'], (b) => b.max.x - b.min.x < 0.04 && b.max.y - b.min.y < 0.1 && Math.abs(mid(b, 'z')) < 0.57);
-      // 車門的內飾板：原本和座椅連在一起，門一打開就變成一面白牆；從 B 柱切開，裝回前後門
+      // 扶手、儀表板旁邊的小東西：模型裡懸在空中、沒有貼著門，拿掉，下面照實車重做
+      for (const d of ['doorF', 'doorR']) move(d + k, '', ['black_base'], (b) => b.max.y < 1.0 || (b.max.y < 1.13 && Math.abs(mid(b, 'z')) < 0.62));
+      // B 柱的內側和安全帶上面的固定座：是車身的柱子，不能跟著後門一起打開
+      move('doorR' + k, 'body', ['black_base'], (b) => b.min.x > -0.45 && b.max.x < -0.19 && b.min.y > 1.05 && Math.abs(mid(b, 'z')) < 0.7);
+      // 車門的內飾板：原本和座椅連在一起、只有薄薄一片，和門的外皮之間是空的；換成照實車做的門邊和內飾板（car/door.js）
       for (const o of [...(shell.int_seats || [])]) {
         const {out, rest} = splitParts(o.geometry, (b) => b.max.x - b.min.x > 2 && mid(b, 'z') * s > 0.6);
-        if (!out.attributes.position.count) continue;
-        o.geometry = rest;
-        seatPaint(out);
-        const {lo, hi: front} = cutX(out, -0.22);
-        const hi = cutX(front, 0.965).lo; // 前緣不要比車門長
-        const m = new THREE.MeshStandardMaterial({color: '#ffffff', vertexColors: true, roughness: 0.6, side: THREE.DoubleSide});
-        (shell['doorF' + k] ||= []).push(mesh(hi, m));
-        (shell['doorR' + k] ||= []).push(mesh(lo, m));
+        if (out.attributes.position.count) o.geometry = rest;
       }
+      const kit = {mat, mesh, merge, rbox, canvasTex, paint: shell['doorF' + k][0].material};
+      shell['doorF' + k].push(...doorInner(false, s, kit));
+      shell['doorR' + k].push(...doorInner(true, s, kit));
     }
   }
   {
