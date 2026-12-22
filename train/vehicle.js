@@ -43,7 +43,7 @@ export default {
       ${row(['動力車', 'Motor cars'], `<b>9</b>`, ['2、3、4、6、7、8、9、10、11 車；1、5、12 車是拖車', 'Cars 2–4 and 6–11; cars 1, 5 and 12 are trailers'])}
       ${row(['重量', 'Weight'], `<b>${SPEC.weight}</b> ${HP(['公噸', 'tonnes'])}`, [`差不多 ${Math.round(SPEC.weight / SPEC.busT)} 台公車那麼重`, `As heavy as about ${Math.round(SPEC.weight / SPEC.busT)} buses`])}
     </dl>
-    <p class="src">${HP(['尺寸、重量、馬達、編組取自維基百科（引用川崎重工和 JRTR 的資料）；每一節的座位照高鐵官網的座位圖排；座椅顏色照新聞報導。集電弓、馬達、車頭燈的樣子是簡化的示意；主變壓器、主變流器、輔助電源放在哪幾節，高鐵沒有公布，是照 700T 的原型日本 700 系的放法推的。', 'Size, weight, motors and formation are from Wikipedia (citing Kawasaki and JRTR); the seats in every car follow THSR’s official seat maps; seat colors follow news reports. The pantographs, motors and headlights are simplified. THSR hasn’t published which cars carry the main transformers, converters and auxiliary power, so their places follow the Japanese 700 Series the 700T is based on.'])}</p>
+    <p class="src">${HP(['尺寸、重量、馬達、編組取自維基百科（引用川崎重工和 JRTR 的資料）；每一節的座位照高鐵官網的座位圖排；座椅的顏色和花紋照車廂的照片。集電弓、馬達、車頭燈的樣子是簡化的示意；主變壓器、主變流器、輔助電源放在哪幾節，高鐵沒有公布，是照 700T 的原型日本 700 系的放法推的。', 'Size, weight, motors and formation are from Wikipedia (citing Kawasaki and JRTR); the seats in every car follow THSR’s official seat maps; seat colors and patterns follow photos of the cars. The pantographs, motors and headlights are simplified. THSR hasn’t published which cars carry the main transformers, converters and auxiliary power, so their places follow the Japanese 700 Series the 700T is based on.'])}</p>
     <p class="src credit">3D：“THSR 700T / Interior (Locomotive 01)”・“Taiwan HSR700T / Interior (Cabin 02)” by Basic Hsu（CC BY 4.0）・Sketchfab</p>`;
   },
   LAYERS: [

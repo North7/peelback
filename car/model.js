@@ -29,6 +29,7 @@ function dequant(buf, off, g) {
   return out;
 }
 import IN_META from './sk/inner.json';
+import {refine, tireGeo, tireMat, splitParts, cutX} from '../kit/geo.js';
 import CAR_IMG from '../kit/img/car.webp';
 
 export const SCALE = 2;
@@ -161,49 +162,6 @@ function flatSideGlass(geo) {
   }
   geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
-/** 車身漆的法線：同一個位置、方向相近（35 度內）的點當成同一點，沿三角形的邊和鄰居平均一次。
- *  模型在 C 柱、車尾這種彎得急的地方點很少，原本的法線一塊一塊轉折，亮光漆一反光就像凹凸不平的鈑金；
- *  平均一次能把轉折抹順，車身的稜線（夾角大於 35 度）不受影響 */
-function smoothPaint(geo, iters = 1) {
-  const P = geo.attributes.position, N = geo.attributes.normal, I = geo.index, n = P.count;
-  const nr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const x = N.getX(i), y = N.getY(i), z = N.getZ(i), l = Math.hypot(x, y, z) || 1;
-    nr[i * 3] = x / l; nr[i * 3 + 1] = y / l; nr[i * 3 + 2] = z / l;
-  }
-  const byPos = new Map(), id = new Int32Array(n), reps = [];
-  for (let i = 0; i < n; i++) {
-    const k = Math.round(P.getX(i) * 1e4) + ',' + Math.round(P.getY(i) * 1e4) + ',' + Math.round(P.getZ(i) * 1e4);
-    let list = byPos.get(k);
-    if (!list) byPos.set(k, (list = []));
-    let f = -1;
-    for (const r of list) if (nr[i * 3] * nr[r * 3] + nr[i * 3 + 1] * nr[r * 3 + 1] + nr[i * 3 + 2] * nr[r * 3 + 2] > 0.82) { f = r; break; }
-    if (f < 0) { list.push(i); reps.push(i); f = i; }
-    id[i] = f;
-  }
-  const nb = new Map();
-  const link = (a, b) => { a = id[a]; b = id[b]; if (a !== b) (nb.get(a) || nb.set(a, new Set()).get(a)).add(b); };
-  for (let t = 0; t < I.count; t += 3) {
-    const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2);
-    link(a, b); link(b, a); link(b, c); link(c, b); link(c, a); link(a, c);
-  }
-  let cur = nr;
-  for (let it = 0; it < iters; it++) {
-    const nx = Float32Array.from(cur);
-    for (const r of reps) {
-      const s = nb.get(r);
-      if (!s) continue;
-      let x = cur[r * 3], y = cur[r * 3 + 1], z = cur[r * 3 + 2];
-      for (const q of s) { x += cur[q * 3]; y += cur[q * 3 + 1]; z += cur[q * 3 + 2]; }
-      const l = Math.hypot(x, y, z) || 1;
-      nx[r * 3] = x / l; nx[r * 3 + 1] = y / l; nx[r * 3 + 2] = z / l;
-    }
-    cur = nx;
-  }
-  const out = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const r = id[i] * 3; out[i * 3] = cur[r]; out[i * 3 + 1] = cur[r + 1]; out[i * 3 + 2] = cur[r + 2]; }
-  geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
-}
 /** 底盤、電池、馬達（另外下載的模型）：位置 float32、索引，法線現算 */
 function innerGeo(g) {
   const buf = IN_BIN.buffer;
@@ -219,12 +177,14 @@ function innerParts() {
   const out = {};
   const cache = new Map();
   for (const g of IN_META.groups) {
-    if (!cache.has(g.mat)) {
-      const c = IN_META.colors[g.mat] || [0.6, 0.6, 0.6];
+    const key = g.mat + (g.part === 'suspension' ? '|s' : '');
+    if (!cache.has(key)) {
+      let c = IN_META.colors[g.mat] || [0.6, 0.6, 0.6];
+      if (g.part === 'suspension') c = c.map((v) => v * 0.09); // 懸吊是鐵件，不是白的；從輪拱上緣看進去也才不會一片亮
       const metal = g.mat === 'du' || g.part === 'casting';
-      cache.set(g.mat, new THREE.MeshStandardMaterial({color: new THREE.Color().setRGB(c[0], c[1], c[2]), roughness: metal ? 0.42 : 0.55, metalness: metal ? 0.75 : 0.2, side: THREE.DoubleSide}));
+      cache.set(key, new THREE.MeshStandardMaterial({color: new THREE.Color().setRGB(c[0], c[1], c[2]), roughness: metal ? 0.42 : 0.55, metalness: metal ? 0.75 : 0.2, side: THREE.DoubleSide}));
     }
-    const o = mesh(innerGeo(g), cache.get(g.mat));
+    const o = mesh(innerGeo(g), cache.get(key));
     (out[g.part] ||= []).push(o);
     if (g.tag) (out[g.part + g.tag[0]] ||= []).push(o);
   }
@@ -235,8 +195,13 @@ function innerParts() {
 function skMaterial(name, part, tag = '') {
   // 車尾下方（擴散器、拖車鉤座）：模型用了銀色和鍍鉻，實車是黑色塑膠
   if (part === 'rear' && (name === 'Material_2125767099' || name === 'chrome')) return new THREE.MeshStandardMaterial({color: '#1c1d1f', roughness: 0.6, side: THREE.DoubleSide});
-  if (tag === 'head') return Object.assign(mat.lamp('#fff3d6', 'head', 4.5, 0.03, '#3a3d42'), {side: THREE.DoubleSide});
-  if (tag === 'turn') return mat.lamp('#f2f6ff', 'bar', 3.6, 0.12, '#e8edf2');
+  // 下面那顆頭燈：關著時是煙燻的深色燈罩（照 v4 實車照片）
+  if (tag === 'head') return Object.assign(mat.lamp('#fff3d6', 'head', 4.5, 0.015, '#1b1e22'), {side: THREE.DoubleSide, roughness: 0.08, metalness: 0.3});
+  if (tag === 'turn') return mat.lamp('#f2f6ff', 'bar', 3.6, 0.03, '#a9b0b7');
+  // 車外的黑色塑膠（下巴、輪拱、進氣口、門檻）：實車是接近黑的深灰
+  if (['front', 'rear', 'body', 'mirrors'].includes(part) && ['black_base', 'black'].includes(name)) return new THREE.MeshStandardMaterial({color: '#141517', roughness: 0.62, side: THREE.DoubleSide});
+  if (name === '04_-_Default') return new THREE.MeshStandardMaterial({color: '#ffffff', map: plateTex(), roughness: 0.4, side: THREE.DoubleSide});
+  if (part === 'wheels' && name === 'black_base') return new THREE.MeshStandardMaterial({color: '#17181a', roughness: 0.4, side: THREE.DoubleSide});
   const f = SK_META.materials[name] || [0.5, 0.5, 0.5, 1];
   const base = new THREE.Color().setRGB(f[0], f[1], f[2]);
   const phys = (o) => new THREE.MeshPhysicalMaterial({side: THREE.DoubleSide, ...o});
@@ -256,16 +221,16 @@ function skMaterial(name, part, tag = '') {
     case 'glass_headlight222':
       // 尾燈、尾門光條的燈罩：黑色的亮面燻黑玻璃（新款 Model Y 關著的時候是黑的，亮起來才是一條細細的紅光；照實車照片）
       if (part !== 'front') return phys({color: '#050607', roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.95, envMapIntensity: 0.35, depthWrite: false});
-      return phys({color: '#dfe6ea', roughness: 0.05, transparent: true, opacity: 0.22, envMapIntensity: 0.8, depthWrite: false});
+      return phys({color: '#3a4147', roughness: 0.05, transparent: true, opacity: 0.34, envMapIntensity: 0.8, depthWrite: false});
     case 'front_white_light':
-      return mat.lamp('#f2f6ff', 'bar', 3.6, 0.12, '#e8edf2');
+      return mat.lamp('#f2f6ff', 'bar', 3.6, 0.03, '#b9c0c6');
     case 'back_red_Light':
     case 'material':
       // 尾燈裡的發光條：關著時藏在煙燻燈罩後面、幾乎是黑的，開燈才亮紅
       return mat.lamp('#ff2a1e', 'tail', 3.4, 0.02, '#26100e');
     case 'red_plastic':
       // 車尾保險桿下面的兩片反光片是紅的；尾燈燈殼裡那塊關著時是暗的
-      if (part === 'rear') return mat.lamp('#a01812', 'tail', 1.4, 0.05, '#7a1813');
+      if (part === 'rear') return mat.lamp('#c81f16', 'tail', 1.4, 0.12, '#a81c14');
       return mat.lamp('#a01812', 'tail', 1.4, 0.02, '#24100e');
     case 'mirror':
       return mat.chrome();
@@ -283,6 +248,21 @@ function skMaterial(name, part, tag = '') {
     default:
       return new THREE.MeshStandardMaterial({color: base, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide});
   }
+}
+
+let _plate = null;
+/** 展示車的車牌：白底黑字「MODEL Y」（照展示間的實車照片） */
+function plateTex() {
+  return (_plate ||= canvasTex(1000, 200, (g, w, h) => {
+    g.fillStyle = '#f4f4f1';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#26272a';
+    g.font = `500 ${h * 0.46}px "Helvetica Neue",Arial,sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if ('letterSpacing' in g) g.letterSpacing = '16px';
+    g.fillText('MODEL Y', w / 2 + 8, h / 2 + 6);
+  }));
 }
 
 /** 打一條射線到車身，拿表面上的點和朝外的法線 */
@@ -374,6 +354,17 @@ function xHitter(meshes, y0, y1, z0, z1) {
     if (n.dot(ray.direction) > 0) n.negate();
     return {p: best.p, n};
   };
+}
+/** 車牌的貼圖座標：從外面看字是正的 */
+function plateUV(geo, s) {
+  geo.computeBoundingBox();
+  const b = geo.boundingBox, p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const u = (p.getZ(i) - b.min.z) / (b.max.z - b.min.z);
+    uv[i * 2] = s > 0 ? 1 - u : u;
+    uv[i * 2 + 1] = (p.getY(i) - b.min.y) / (b.max.y - b.min.y);
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 /** 尾燈照在下面斜面上的紅光：一格一格往車身表面打射線，貼一片由上往下變淡的發光面 */
 function spillGlow(meshes, z0, z1, yTop, yBot, m) {
@@ -830,7 +821,19 @@ export function buildCar() {
   const shell = {};
   const wheelMesh = {};
   const matCache = new Map();
+  // 外殼的烤漆和黑色飾條在模型裡面數很少，車頭、輪拱、車頂的輪廓看得到一段一段的折線：一起補細（一起算，接縫才對得上）
+  const fine = new Map();
+  {
+    const pick = (names, levels, crease) => {
+      const gs = SK_META.groups.filter((g) => g.part !== 'interior' && g.part !== 'wheels' && names.includes(g.mat) && !(g.part === 'liftgate' && g.mat !== 'Material_2125765635')); // 尾燈那一條本來就夠細，補了會蓋住 TESLA 的字
+      refine(gs.map((g) => skGeo(g)), {levels, crease: gs.map((g) => (g.part === 'liftgate' ? 75 : crease))}).forEach((o, i) => (o.computeBoundingBox(), fine.set(gs[i], o)));
+    };
+    pick(['Material_2125765635', 'black_base', 'glass_roof_panorama', 'front_white_light', 'glass_headlight222'], 1, 38);
+    const rims = SK_META.groups.filter((g) => g.part === 'wheels' && g.mat === 'Material_2125767099');
+    refine(rims.map((g) => skGeo(g)), {levels: 1, crease: 42}).forEach((o, i) => (o.computeBoundingBox(), fine.set(rims[i], o)));
+  }
   for (const g of SK_META.groups) {
+    if (g.part === 'wheels' && /^Rubber/.test(g.mat)) continue; // 模型的胎紋像越野胎，下面照 255/45 R19 公路胎重做
     if (g.part === 'interior') {
       // 車子裡面：座椅、儀表板、方向盤用模型的（深灰色皮革和塑膠）
       const im = (matCache.get('int|' + g.tag)) || matCache.set('int|' + g.tag, new THREE.MeshStandardMaterial({color: g.tag === 'seats' ? '#3b3c40' : '#26272a', roughness: 0.72, side: THREE.DoubleSide})).get('int|' + g.tag);
@@ -841,11 +844,12 @@ export function buildCar() {
     const key = g.mat + '|' + (['windshield', 'liftgate', 'rear'].includes(g.part) || ['glass_headlight222', 'red_plastic', 'black_base'].includes(g.mat) ? g.part : '') + g.tag;
     if (!matCache.has(key)) matCache.set(key, skMaterial(g.mat, g.part, g.tag));
     const m = matCache.get(key);
-    const o = mesh(skGeo(g), m);
+    const o = mesh(fine.get(g) || skGeo(g), m);
+    o.userData.mat = g.mat;
+    if (g.mat === '04_-_Default') plateUV(o.geometry.translate(g.part === 'front' ? 0.001 : -0.005, 0, 0), g.part === 'front' ? 1 : -1);
     // 側窗（車門玻璃、車身兩側的小窗）：模型的點很少、法線又存得很粗，玻璃像鏡子一樣把誤差放大，倒影變成波浪。
     // 實車的側窗幾乎是平的：每一側的法線統一成那一側玻璃的平均方向。擋風玻璃、後窗本來就是彎的，不動
     if (g.mat === 'glass_base' && !['windshield', 'liftgate'].includes(g.part)) flatSideGlass(o.geometry);
-    if (g.mat === 'Material_2125765635') smoothPaint(o.geometry);
     if (g.tag === 'turn') o.userData.turnEnd = true;
     if (m.transparent) o.castShadow = false;
     if (g.part === 'wheels') (wheelMesh[g.tag] ||= []).push(o);
@@ -857,16 +861,78 @@ export function buildCar() {
     for (const o of list) b.union(o.geometry.boundingBox);
     return b;
   };
+  // 下載的模型有些零件歸錯地方，一打開就留在半空中，搬回該在的那一塊
+  {
+    const move = (from, to, mats, test) => {
+      shell[from] = (shell[from] || []).flatMap((o) => {
+        if (!mats.includes(o.userData.mat)) return [o];
+        const {out, rest} = splitParts(o.geometry, test);
+        if (!out.attributes.position.count) return [o];
+        const m = mesh(out, o.material);
+        m.castShadow = o.castShadow;
+        if (to) (shell[to] ||= []).push(m);
+        o.geometry = rest;
+        return rest.attributes.position.count ? [o] : [];
+      });
+    };
+    const mid = (b, k) => (b.min[k] + b.max[k]) / 2;
+    // TESLA 的字、尾燈靠中間的那一段、右下角的 DUAL MOTOR：都在尾門上
+    move('body', 'liftgate', ['material', 'back_red_Light'], (b) => b.max.x < -2.07 && b.min.x < -2.09 && b.max.y < 1.14 && b.min.y > 1 && Math.abs(mid(b, 'z')) < 0.78);
+    move('body', 'liftgate', ['chrome'], (b) => b.max.x < -2.15 && b.min.y > 1.04 && b.max.y < 1.07);
+    move('rear', 'liftgate', ['black', 'black_base', 'black_reflection', 'Material_2125767099', 'chrome'], (b) => b.min.y > 0.7 && b.max.y - b.min.y < 0.04 && b.max.x < -1.95);
+    for (const [k, s] of [['R', 1], ['L', -1]]) {
+      // 前門的玻璃和窗框：跟著前門開
+      move('body', 'doorF' + k, ['glass_base', 'black_base'], (b) => b.min.x > -0.36 && b.min.x < -0.3 && b.max.x < 0.75 && b.min.y > 1 && mid(b, 'z') * s > 0.6);
+      // 後座椅靠門的側墊：是椅子的一部分；安全帶的小扣子：懸在空中，拿掉
+      move('doorR' + k, 'int_seats', ['black_base'], (b) => b.min.x < -1.2 && b.max.x < -0.9 && b.max.y - b.min.y > 0.5 && b.max.x - b.min.x < 0.4 && Math.abs(mid(b, 'z')) < 0.62);
+      for (const d of ['doorF', 'doorR']) move(d + k, '', ['black_base'], (b) => b.max.x - b.min.x < 0.04 && b.max.y - b.min.y < 0.1 && Math.abs(mid(b, 'z')) < 0.57);
+      // 車門的內飾板：原本和座椅連在一起，門一打開就變成一面白牆；從 B 柱切開，裝回前後門
+      for (const o of [...(shell.int_seats || [])]) {
+        const {out, rest} = splitParts(o.geometry, (b) => b.max.x - b.min.x > 2 && mid(b, 'z') * s > 0.6);
+        if (!out.attributes.position.count) continue;
+        o.geometry = rest;
+        seatPaint(out);
+        const {lo, hi: front} = cutX(out, -0.22);
+        const hi = cutX(front, 0.965).lo; // 前緣不要比車門長
+        const m = new THREE.MeshStandardMaterial({color: '#ffffff', vertexColors: true, roughness: 0.6, side: THREE.DoubleSide});
+        (shell['doorF' + k] ||= []).push(mesh(hi, m));
+        (shell['doorR' + k] ||= []).push(mesh(lo, m));
+      }
+    }
+  }
   {
     const out = [...(shell.front || [])];
     const amber = glowMat('#ffa526', 'turn', 3.2);
     for (const o of shell.front || []) if (o.userData.turnEnd) out.push(new THREE.Mesh(shellCopy(o), amber));
+    // 保險桿右前方（從車外看在左邊）的圓形拖車鉤蓋
+    {
+      const h = hit(shell.front.filter((o) => !o.material.transparent), [4, 0.545, 0.42], [-1, 0, 0]);
+      if (h) {
+        const t = new THREE.TorusGeometry(0.03, 0.0011, 6, 40);
+        t.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), h.n));
+        t.translate(h.p.x, h.p.y, h.p.z);
+        out.push(mesh(t, mat.plastic('#1c1d20', 0.6)));
+      }
+    }
     piece('front', out, [1.1, 0.25, 0], 1);
   }
   // 前車廂蓋：轉軸在擋風玻璃下緣
   {
     const list = shell.hood || [];
     const b = box(list);
+    // 車頭的特斯拉標誌：用輪圈中心蓋上的那個，放大貼在前蓋最前面
+    {
+      const src = SK_META.groups.find((g) => g.part === 'wheels' && g.mat === 'black_reflection' && g.tag === 'FR');
+      const h = src && hit(list, [2.17, 3, 0], [0, -1, 0]);
+      if (h) {
+        const g = skGeo(src).center().scale(1.75, 1.75, 0.6);
+        const up = new THREE.Vector3(-1, 0, 0).addScaledVector(h.n, h.n.x).normalize();
+        const m4 = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, h.n), up, h.n);
+        g.applyMatrix4(m4).translate(h.p.x + h.n.x * 0.002, h.p.y + h.n.y * 0.002, 0);
+        g.computeBoundingBox();
+        list.push(mesh(g, mat.chrome()));
+      }
+    }
     const pg = pivoted(list, new THREE.Vector3(b.min.x, b.max.y - 0.01, 0));
     open.hood = pg;
     piece('hood', [pg], [0.35, 1.3, 0], 1);
@@ -874,28 +940,54 @@ export function buildCar() {
   piece('windshield', shell.windshield || [], [0.55, 1.75, 0], 1);
   piece('roof', shell.roof || [], [0, 2.0, 0], 1);
   // 車門：四扇，轉軸在前緣，往外打開
+  const mirrors = [];
   for (const [key, side, isFront] of [['doorFR', 1, true], ['doorRR', 1, false], ['doorFL', -1, true], ['doorRL', -1, false]]) {
     const list = shell[key] || [];
     if (!list.length) continue;
-    const b = box(list);
-    const pg = pivoted(list, new THREE.Vector3(b.max.x - 0.03, (b.min.y + b.max.y) / 2, side > 0 ? b.max.z - 0.05 : b.min.z + 0.05));
+    const b = box(list.slice(0, 1)); // 門板那一塊
+    const axis = new THREE.Vector3(b.max.x - 0.03, (b.min.y + b.max.y) / 2, side > 0 ? b.max.z - 0.05 : b.min.z + 0.05);
+    const pg = pivoted(list, axis);
     open.doors.push({grp: pg, side, front: isFront});
+    // 後照鏡裝在前門上：同一個轉軸，跟著一起開
+    if (isFront) {
+      const mg = pivoted((shell.mirrors || []).flatMap((o) => {
+        const {out} = splitParts(o.geometry, (q) => (q.min.z + q.max.z) * side > 0);
+        return out.attributes.position.count ? [mesh(out, o.material)] : [];
+      }), axis);
+      open.doors.push({grp: mg, side, front: true});
+      mirrors.push(mg);
+    }
     piece('doors', [pg], [isFront ? 0.25 : -0.25, 0.25, side * 1.4], 1);
   }
-  piece('mirrors', shell.mirrors || [], [0.3, 0.6, 0], 1);
+  piece('mirrors', mirrors, [0.3, 0.6, 0], 1);
   // 尾門：後窗、鴨尾、中間的尾燈條；轉軸在玻璃車頂後緣，往上掀
   {
     const list = shell.liftgate || [];
     const b = box(list);
     const spill = glowMat('#ff2414', 'tail', 2.6, spillTex());
     list.push(spillGlow(list.filter((o) => !o.material.transparent), -0.66, 0.66, 1.098, 1.0, spill));
-    for (const s2 of [1, -1]) shell.tailSide = [...(shell.tailSide || []), spillGlow([...(shell.body || []), ...(shell.rear || [])].filter((o) => !o.material.transparent), s2 * 0.6, s2 * 0.8, 1.095, 1.0, spill)];
+    for (const s2 of [1, -1]) list.push(spillGlow([...(shell.body || []), ...(shell.rear || []), ...list].filter((o) => !o.material.transparent), s2 * 0.6, s2 * 0.8, 1.095, 1.0, spill));
     const pg = pivoted(list, new THREE.Vector3(b.max.x - 0.02, b.max.y - 0.01, 0));
     open.gate = pg;
     piece('liftgate', [pg], [-1.0, 1.4, 0], 1);
   }
   piece('rear', shell.rear || [], [-1.15, 0.2, 0], 1);
-  piece('body', [...(shell.body || []), ...(shell.tailSide || [])], [0, 1.35, 0], 2);
+  // 門縫後面的車身柱子：前門前緣、B 柱、後門後緣。原本是空的，從側面看門縫會透光
+  {
+    const g = [];
+    for (const s of [-1, 1]) {
+      const z = (a, b) => (s > 0 ? [a, b] : [-b, -a]);
+      const col = (x0, x1, y0, y1, a, b) => { const [p, q] = z(a, b); g.push(span([x0, y0, p], [x1, y1, q], 0.012)); };
+      col(-0.29, -0.15, 0.2, 1.1, 0.71, 0.79);
+      col(0.93, 1.09, 0.16, 1.04, 0.71, 0.79);
+      col(-1.38, -1.2, 0.76, 1.1, 0.69, 0.765);
+      col(-0.29, -0.15, 0.2, 0.46, 0.74, 0.86); // 最下面底盤的鋁樑比較外面，柱腳跟著往外蓋住
+      col(0.93, 1.12, 0.16, 0.46, 0.74, 0.86);
+      col(-0.98, 1.08, 0.2, 0.5, 0.71, 0.816); // 門檻：蓋住底盤的鋁樑
+    }
+    (shell.body ||= []).push(mesh(merge(g), mat.plastic('#17181a', 0.8)));
+  }
+  piece('body', shell.body || [], [0, 1.35, 0], 2);
 
   // ================= 第二層：車子裡面 =================
   {
@@ -1043,7 +1135,8 @@ export function buildCar() {
     g.push(lid);
     for (const s of [-1, 1]) {
       const w = (x0, y0, x1, y1) => g.push(span([x0, y0, s * 0.63 - 0.015], [x1, y1, s * 0.63 + 0.015], 0.008)); // 側牆（中間挖一個置物格的口）
-      w(-2.22, 0.665, -2.12, 1.0);
+      w(-2.17, 0.665, -2.12, 0.98);
+      w(-2.22, 0.665, -2.17, 0.84); // 靠車尾的角落低一點，不然會戳到車身外面
       w(-1.78, 0.665, -1.34, 1.0);
       w(-2.12, 0.665, -1.78, 0.7);
       w(-2.12, 0.93, -1.78, 1.0);
@@ -1072,6 +1165,8 @@ export function buildCar() {
   const steerers = [];
   {
     const R = R_TIRE;
+    const tyre = tireGeo({R: 0.3575, r: 0.258, w: 0.258, depth: 0.007, grooves: [-0.5, -0.16, 0.2, 0.54]});
+    const tyreM = tireMat(58);
     // 輪子（下載的模型）：每個輪子包成一組，轉軸在輪心
     for (const [tag, ax, s] of [['FR', AX_F, 1], ['FL', AX_F, -1], ['RR', AX_R, 1], ['RL', AX_R, -1]]) {
       const list = wheelMesh[tag] || [];
@@ -1081,6 +1176,13 @@ export function buildCar() {
         o.position.sub(c);
         spin.add(o);
       }
+      // 模型的輪圈畫得太大（胎壁太薄）：照 19 吋輪圈縮到九成，外面套上重做的 255/45 R19 輪胎
+      const rim = new THREE.Group();
+      rim.add(...spin.children.slice());
+      rim.scale.set(0.9, 0.9, 1);
+      const ty = mesh(tyre, tyreM);
+      ty.position.z = s * (TRACK - 0.82 - 0.002);
+      spin.add(rim, ty);
       spinners.push({obj: spin, flip: false});
       const g = new THREE.Group();
       g.position.copy(c);

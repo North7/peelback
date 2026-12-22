@@ -8,6 +8,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {SPEC} from './data.js';
 import SK_ZIP from './sk/bus.bin';
 import SK_META from './sk/bus.json';
+import {refine, splitParts, tireGeo as makeTire, tireMat} from '../kit/geo.js';
 // 外殼、車頭車尾、後照鏡、車門：tools/bus_build.py 在 Blender 照實車照片建的（弘鉅車體 HINO HS8JRVL-UTF）
 import {loadBins} from '../kit/load.js';
 // 3D 資料：點進公車時才下載、解壓（preload 做完才 build）
@@ -192,6 +193,7 @@ function canvasTex(w, h, draw) {
   return t;
 }
 const KAI = '"Kaiti TC","STKaiti","BiauKai","DFKai-SB","Noto Serif TC","Songti TC",serif';
+const SONG = '"Songti TC","LiSong Pro","Noto Serif TC","PMingLiU",serif'; // 車頭「臺北客運」是粗的明體
 const SANS = '"PingFang TC","Noto Sans TC","Heiti TC",sans-serif';
 
 /** LED 點陣：先把字畫在小畫布上，再一格一格點亮。 */
@@ -325,7 +327,7 @@ function frontPaint() {
     // 擋風玻璃上面整片橘色車頂帽
     g.fillRect(0, 0, w, Y(2.6));
     // 擋風玻璃下面一條橘線，兩邊往頭燈彎下去
-    g.fillRect(0, Y(1.13), w, 0.05 * S);
+    g.fillRect(0, Y(1.09), w, 0.06 * S);
     g.lineWidth = 0.035 * S;
     g.strokeStyle = COL.orange;
     g.beginPath();
@@ -333,10 +335,17 @@ function frontPaint() {
     g.quadraticCurveTo(w / 2, Y(0.52), w - 0.58 * S, Y(0.64));
     g.stroke();
     g.fillStyle = COL.red;
-    g.font = `700 ${0.16 * S}px ${KAI}`;
+    g.font = `900 ${0.215 * S}px ${SONG}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('臺 北 客 運', w / 2, Y(0.86));
+    g.strokeStyle = COL.red;
+    g.lineWidth = 0.006 * S;
+    g.lineJoin = 'round';
+    [...'臺北客運'].forEach((ch, i) => {
+      const x = w / 2 + (i - 1.5) * 0.225 * S;
+      g.fillText(ch, x, Y(0.865));
+      g.strokeText(ch, x, Y(0.865));
+    });
   });
 }
 /** 車頂（含兩側圓角）：u = x、v = z ± (ROOF − y)，單位公尺。前面 1.6 公尺是橘色車頂帽，後面兩側斜斜的藍白紅白藍色帶 */
@@ -354,15 +363,15 @@ function roofPaint() {
     g.fillStyle = COL.orange;
     g.fillRect(X(4.5), 0, w - X(4.5), h);
     for (const sgn of [-1, 1]) {
-      const a = sgn > 0 ? V(1.02) : V(-1.02);
+      const a = sgn > 0 ? V(0.8) : V(-0.8);
       const b = sgn > 0 ? V(1.7) : V(-1.7);
       [[4.38, COL.blue], [4.18, COL.red], [3.98, COL.blue]].forEach(([x, c]) => {
         g.fillStyle = c;
         g.beginPath();
         g.moveTo(X(x), a);
         g.lineTo(X(x + 0.14), a);
-        g.lineTo(X(x + 0.14 - 0.18), b);
-        g.lineTo(X(x - 0.18), b);
+        g.lineTo(X(x + 0.14 - 0.24), b);
+        g.lineTo(X(x - 0.24), b);
         g.closePath();
         g.fill();
       });
@@ -375,7 +384,7 @@ function roofPaint() {
 }
 /** 車尾整面：u = (z + W) / 2W（從後面看左邊是車的左側），v = (y − SKIRT) / (ROOF − SKIRT) */
 function rearPaint() {
-  const S = 200;
+  const S = 300;
   return canvasTex(2 * W * S, (ROOF - SKIRT) * S, (g, w, h) => {
     const Y = (y) => h - (y - SKIRT) * S;
     g.fillStyle = COL.white;
@@ -384,38 +393,56 @@ function rearPaint() {
     // 接著側面的粗橘帶（0.86–1.06）和上面一條細橘線
     g.fillRect(0, Y(1.06), w, 0.2 * S);
     g.fillRect(0, Y(1.16), w, 0.04 * S);
+    // 照 KKA-3131 車尾：引擎蓋上一行紅色小字，下面左半邊是紅色的大車號
     g.fillStyle = COL.red;
-    g.font = `700 ${0.11 * S}px ${KAI}`;
-    g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('臺北客運', w / 2, Y(2.3));
+    g.textAlign = 'center';
+    g.font = `600 ${0.075 * S}px ${SANS}`;
+    g.fillText('保持距離，以策安全', w / 2, Y(1.86));
+    g.textAlign = 'left';
+    g.font = `800 ${0.23 * S}px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif`;
+    g.fillText('KKA-0852', 0.5 * S, Y(1.55), 1.15 * S);
   });
 }
+/** 營業大客車的車牌：綠底白字 */
 function plateTex(text) {
-  return canvasTex(440, 140, (g, w, h) => {
-    g.fillStyle = '#f4f6f2';
+  return canvasTex(660, 210, (g, w, h) => {
+    g.fillStyle = '#f2f4f0';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0f5c3c';
     g.beginPath();
-    g.roundRect(4, 4, w - 8, h - 8, 14);
+    g.roundRect(7, 7, w - 14, h - 14, 20);
     g.fill();
-    g.strokeStyle = '#1f6b3a';
-    g.lineWidth = 6;
+    g.strokeStyle = '#f2f4f0';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.roundRect(17, 17, w - 34, h - 34, 14);
     g.stroke();
-    g.fillStyle = '#1f6b3a';
-    g.font = `700 78px ${SANS}`;
+    g.fillStyle = '#f2f4f0';
+    g.font = `600 150px "DIN Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, w / 2, h / 2 + 4);
+    g.fillText(text, w / 2, h / 2 + 8, w - 96);
+    for (const x of [w * 0.24, w * 0.76]) for (const y of [15, h - 15]) { // 螺絲
+      g.fillStyle = '#8d9a92';
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.fill();
+    }
   });
 }
 function placardTex(text) {
-  return canvasTex(300, 150, (g, w, h) => {
-    g.fillStyle = '#ffffff';
+  return canvasTex(300, 170, (g, w, h) => {
+    g.fillStyle = '#f7f5f0';
     g.fillRect(0, 0, w, h);
+    g.strokeStyle = COL.red;
+    g.lineWidth = 7;
+    g.strokeRect(9, 9, w - 18, h - 18);
     g.fillStyle = COL.red;
-    g.font = `800 120px ${SANS}`;
+    g.font = `800 128px ${SANS}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, w / 2, h / 2 + 6);
+    g.fillText(text, w / 2, h / 2 + 8);
   });
 }
 function floorTex() {
@@ -536,7 +563,7 @@ export function buildBus() {
   const HINGE_L = {pivot: [0, SKIRT, -W], angle: -Math.PI / 2};
   const HINGE_R = {pivot: [0, SKIRT, W], angle: Math.PI / 2};
   const innerM = mat.plastic('#dcdad4', 0.7);
-  const sideGlass = mat.glass(0.84);
+  const sideGlass = mat.glass(0.66);
   /** 一組網格換成這裡的材質；paint 交給呼叫的人 */
   const tagMat = {
     frit: () => mat.gloss(),
@@ -572,11 +599,46 @@ export function buildBus() {
     pm.map = roofPaint();
     const out = skMeshes('roof', pm, (x, y, z) => [x, z + Math.sign(z) * Math.max(0, ROOF - y)]);
     out.push(mesh(rod([4.4, ROOF, 0.4], [4.25, ROOF + 0.18, 0.4], 0.008, 6), mat.black()));
-    for (const z of [-0.72, 0.72]) out.push(mesh(span([-5.5, CEIL - 0.03, z - 0.05], [5.3, CEIL, z + 0.05], 0.01), mat.lamp('#fffbea', 0.55, 'cabin', 1.8)));
+    // 天花板：兩條燈，外側兩條冷氣風道，上面一個一個圓形出風口（照臺北客運同款車的車內影片）
+    const duct = [], ring = [], hole = [];
+    for (const s of [-1, 1]) {
+      const sh = new THREE.Shape();
+      sh.moveTo(s * 0.8, 2.6); sh.lineTo(s * 0.86, 2.5); sh.lineTo(s * 1.16, 2.44); sh.lineTo(s * 1.2, 2.62);
+      sh.closePath();
+      duct.push(extrudeX(sh, -5.5, 5.2));
+      const a = Math.atan2(0.06, 0.3) * s;
+      for (let x = -5.0; x <= 4.9; x += 0.72) {
+        const y = 2.468, z = s * 1.01;
+        const t = new THREE.TorusGeometry(0.036, 0.007, 8, 24);
+        t.rotateX(Math.PI / 2); t.rotateX(-a); t.translate(x, y - 0.004, z);
+        ring.push(t);
+        const d = new THREE.CylinderGeometry(0.033, 0.033, 0.004, 20);
+        d.rotateX(-a); d.translate(x, y - 0.001, z);
+        hole.push(d);
+      }
+    }
+    out.push(mesh(merge(duct), mat.plastic('#d3d2cc', 0.65)), mesh(merge(ring), mat.plastic('#8f9398', 0.4)), mesh(merge(hole), mat.plastic('#2a2c2f', 0.7)));
+    out.push(mesh(span([-5.6, CEIL + 0.0, -0.84], [5.3, CEIL + 0.02, 0.84], 0.005), mat.plastic('#e9e8e2', 0.7)));
+    for (const z of [-0.66, 0.66]) out.push(mesh(span([-5.5, CEIL - 0.03, z - 0.07], [5.2, CEIL, z + 0.07], 0.012), mat.lamp('#fffbea', 0.55, 'cabin', 1.8)));
     piece('roof', out, [0, 3.9, 2.6], 1);
   }
   // ---- 冷氣機：車頂後半一個長長的扁殼，上面四片出風格柵 ----
-  piece('aircon', skMeshes('aircon', null), [0, 4.8, 2.8], 0);
+  {
+    const out = skMeshes('aircon', null);
+    // 前半段兩側的散熱長孔（照 KKA-3180 側面照）：打線找到外殼表面，一條一條貼上去
+    const shell = out.filter((o) => o.geometry.boundingBox || (o.geometry.computeBoundingBox(), true));
+    const rc = new THREE.Raycaster(), g = [];
+    for (const s of [-1, 1])
+      for (let x = 1.9; x <= 3.3; x += 0.1) {
+        const P = [0.8, 0.9].map((z) => {
+          rc.set(new THREE.Vector3(x, 5, s * z), new THREE.Vector3(0, -1, 0));
+          return rc.intersectObjects(shell, false)[0]?.point;
+        });
+        if (P[0] && P[1]) g.push(rod(P[0].toArray(), P[1].toArray(), 0.014, 6));
+      }
+    if (g.length) out.push(mesh(merge(g), mat.plastic('#3b3e42', 0.7)));
+    piece('aircon', out, [0, 4.8, 2.8], 0);
+  }
 
   // ---- 側面：外殼（貼塗裝）、整條黑色窗帶和玻璃、側邊燈 ----
   const arches = [AX_F, AX_R];
@@ -591,14 +653,20 @@ export function buildBus() {
       }
     return mesh(merge(out), new THREE.MeshBasicMaterial({color: '#151617', side: THREE.DoubleSide}));
   };
+  // 輪拱邊：實車是一圈白色的寬邊，裡面一條黑色的膠條
   const archTrim = (s) => {
-    const out = [];
-    for (const ax of arches) {
-      const t = new THREE.TorusGeometry(0.615, 0.02, 8, 40, Math.PI);
-      t.translate(ax, R_TIRE + 0.02, s * (W + 0.004));
-      out.push(t);
-    }
-    return mesh(merge(out), mat.rubber());
+    const ring = (r0, r1, t0, t1) => arches.map((ax) => {
+      const sh = new THREE.Shape();
+      sh.absarc(0, 0, r1, -0.16, Math.PI + 0.16, false);
+      sh.absarc(0, 0, r0, Math.PI + 0.16, -0.16, true);
+      sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, {depth: t1 - t0, curveSegments: 48, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2});
+      g.translate(ax, R_TIRE + 0.01, s > 0 ? W + t0 : -W - t1);
+      return g;
+    });
+    const g = new THREE.Group();
+    g.add(mesh(merge(ring(0.592, 0.668, 0, 0.018)), mat.paint()), mesh(merge(ring(0.576, 0.588, -0.05, 0.012)), mat.rubber()));
+    return g;
   };
   {
     const m = mat.paint();
@@ -655,9 +723,120 @@ export function buildBus() {
   // ---- 車頭：外殼（貼塗裝）、黑框、擋風玻璃、橘色頭燈殼、保險桿、雨刷、車牌 ----
   {
     const pm = new THREE.MeshPhysicalMaterial({map: frontPaint(), roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.32, envMapIntensity: 0.75});
-    const out = skMeshes('front', pm, (x, y, z) => [(W - z) / (2 * W), (y - SKIRT) / (ROOF - SKIRT)], ['glass', 'plateF']);
-    for (const g of skGroups('front', 'glass')) out.push(mesh(skGeo(g), mat.glass(0.4)));
+    const out = skMeshes('front', pm, (x, y, z) => [(W - z) / (2 * W), (y - SKIRT) / (ROOF - SKIRT)], ['glass', 'plateF', 'frit', 'black', 'orange', 'chrome', 'head', 'pos', 'turn']);
+    for (const g of skGroups('front', 'black')) out.push(mesh(splitParts(skGeo(g), (b) => b.min.y > 0.95).rest, mat.black())); // 舊的細雨刷拿掉，下面重做
+    // 車頂前緣兩顆小示寬燈（模型的 pos 裡 y 最高的那兩顆）留著；頭燈整組重做
+    for (const g of skGroups('front', 'pos')) out.push(mesh(splitParts(skGeo(g), (b) => b.min.y > 2.5).out, tagMat.pos()));
+    // 擋風玻璃的黑框：中間挖空，看得進駕駛座（原本是一整片黑板，玻璃後面什麼都看不到）
+    {
+      const rr = (sh, w0, y0, y1, r) => {
+        sh.moveTo(-w0 + r, y0); sh.lineTo(w0 - r, y0); sh.quadraticCurveTo(w0, y0, w0, y0 + r); sh.lineTo(w0, y1 - r);
+        sh.quadraticCurveTo(w0, y1, w0 - r, y1); sh.lineTo(-w0 + r, y1); sh.quadraticCurveTo(-w0, y1, -w0, y1 - r); sh.lineTo(-w0, y0 + r); sh.quadraticCurveTo(-w0, y0, -w0 + r, y0);
+        return sh;
+      };
+      const sh = rr(new THREE.Shape(), 1.15, 1.08, 2.97, 0.1);
+      sh.holes.push(rr(new THREE.Path(), 1.085, 1.15, 2.585, 0.09));
+      const g = new THREE.ExtrudeGeometry(sh, {depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 10});
+      g.rotateY(Math.PI / 2);
+      g.translate(5.9, 0, 0);
+      out.push(mesh(g, mat.gloss()));
+    }
+    const wind = mat.glass(0.22);
+    wind.color.set('#33454c');
+    wind.depthWrite = false;
+    for (const g of skGroups('front', 'glass')) {
+      const o = mesh(skGeo(g), wind);
+      o.castShadow = false;
+      out.push(o);
+    }
+    // 玻璃上的東西：中間上面的輪椅標誌、司機那一側上面半透明的遮陽簾
+    {
+      const st = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), new THREE.MeshBasicMaterial({map: wheelchairTex(), transparent: true}));
+      st.rotation.y = Math.PI / 2;
+      st.position.set(5.912, 2.44, 0.06);
+      const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshStandardMaterial({color: '#8fb8a4', transparent: true, opacity: 0.5, roughness: 0.6, side: THREE.DoubleSide, depthWrite: false}));
+      shade.rotation.y = Math.PI / 2;
+      shade.position.set(5.86, 2.46, -0.6);
+      out.push(st, shade);
+    }
     for (const g of skGroups('front', 'plateF')) out.push(mesh(withUV(skGeo(g), (x, y, z) => [(0.22 - z) / 0.44, (y - 0.33) / 0.14]), new THREE.MeshStandardMaterial({map: plateTex('KKA-0852'), roughness: 0.4})));
+    // 頭燈：橘色的框，裡面透明燈罩、銀色反光碗和兩顆燈泡；外側上面一顆小白燈、下面一顆圓的橘色方向燈（照 KKA-2721）
+    {
+      const X = 5.905;
+      const poly = (pts, r, d, bev = 0.006) => {
+        const sh = new THREE.Shape(), n = pts.length;
+        for (let i = 0; i < n; i++) {
+          const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+          const V = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r / l, 0.48); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+          const p1 = V(b, a), p2 = V(b, c);
+          i ? sh.lineTo(...p1) : sh.moveTo(...p1);
+          sh.quadraticCurveTo(...b, ...p2);
+        }
+        sh.closePath();
+        const g = new THREE.ExtrudeGeometry(sh, {depth: d, curveSegments: 8, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2});
+        g.rotateY(-Math.PI / 2); // 形狀的 x → 車的 z、往車頭方向長出來
+        g.scale(-1, 1, 1);
+        g.computeVertexNormals();
+        return g;
+      };
+      const fix = (g) => { // 上面鏡射過，把三角形翻回來
+        const o = g.index ? g.toNonIndexed() : g;
+        for (const k of ['position', 'uv']) {
+          const a = o.attributes[k], m = a.itemSize;
+          for (let i = 0; i < a.count; i += 3) for (let c = 0; c < m; c++) {
+            const t = a.array[(i + 1) * m + c];
+            a.array[(i + 1) * m + c] = a.array[(i + 2) * m + c];
+            a.array[(i + 2) * m + c] = t;
+          }
+        }
+        o.computeVertexNormals();
+        return o;
+      };
+      const S = {or: [], rim: [], bowl: [], lens: [], bulb: [], pos: [], turn: [], cr: []};
+      for (const s of [-1, 1]) {
+        const P = (pts) => pts.map(([z, y]) => [s * z, y]);
+        const put = (g, x) => fix(g).translate(x, 0, 0);
+        S.or.push(put(poly(P([[1.185, 0.735], [0.74, 0.765], [0.5, 0.63], [0.6, 0.475], [1.185, 0.475]]), 0.05, 0.03, 0.01), X));
+        S.rim.push(put(poly(P([[1.02, 0.7], [0.75, 0.715], [0.575, 0.622], [0.645, 0.515], [1.02, 0.515]]), 0.035, 0.008, 0.004), X + 0.036));
+        S.bowl.push(put(poly(P([[1.005, 0.685], [0.755, 0.7], [0.595, 0.62], [0.655, 0.53], [1.005, 0.53]]), 0.03, 0.002, 0), X + 0.047));
+        S.lens.push(put(poly(P([[1.012, 0.692], [0.753, 0.707], [0.585, 0.621], [0.65, 0.522], [1.012, 0.522]]), 0.032, 0.012, 0.006), X + 0.056));
+        for (const z of [0.915, 0.765]) { // 兩個反光碗：遠燈、近燈
+          const b = new THREE.LatheGeometry([[0.012, 0], [0.03, 0.004], [0.05, 0.012], [0.066, 0.024]].map(([a, h]) => new THREE.Vector2(a, h)), 28);
+          b.rotateZ(-Math.PI / 2);
+          b.translate(X + 0.032, 0.612, s * z);
+          S.cr.push(b);
+          const t = new THREE.TorusGeometry(0.066, 0.0035, 8, 32);
+          t.rotateY(Math.PI / 2);
+          t.translate(X + 0.056, 0.612, s * z);
+          S.cr.push(t);
+          const u = new THREE.SphereGeometry(0.026, 16, 12);
+          u.translate(X + 0.046, 0.612, s * z);
+          S.bulb.push(u);
+        }
+        S.cr.push(cylX(0.036, 0.014, X + 0.042, 0.69, s * 1.105, 24), cylX(0.054, 0.014, X + 0.042, 0.572, s * 1.105, 28));
+        S.pos.push(cylX(0.027, 0.02, X + 0.046, 0.69, s * 1.105, 24));
+        S.turn.push(cylX(0.045, 0.02, X + 0.046, 0.572, s * 1.105, 28));
+      }
+      const both = (m) => ((m.side = THREE.DoubleSide), m);
+      const lens = new THREE.MeshPhysicalMaterial({color: '#dfe7ea', roughness: 0.03, transparent: true, opacity: 0.2, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide});
+      const cover = mesh(merge(S.lens), lens);
+      cover.castShadow = false;
+      out.push(
+        mesh(merge(S.or), both(mat.orange())), mesh(merge(S.rim), both(mat.plastic('#3a3c40', 0.4))), mesh(merge(S.bowl), both(mat.plastic('#8f959b', 0.35))),
+        mesh(merge(S.cr), both(mat.chrome())), mesh(merge(S.bulb), mat.lamp('#fff7e2', 0.6, 'head', 4)), mesh(merge(S.pos), mat.lamp('#fff3d0', 0.35, 'head', 2.5)),
+        mesh(merge(S.turn), mat.lamp('#ffa13a', 0.5, 'turn', 3)), cover,
+      );
+    }
+    // 雨刷：從兩邊下角往中間斜，黑色的粗臂加刮片
+    {
+      const g = [];
+      for (const s of [-1, 1]) {
+        const a = [5.935, 1.1, s * 0.96], b = [5.935, 1.245, s * 0.3];
+        g.push(rod(a, b, 0.012, 8), cylX(0.026, 0.04, 5.93, 1.1, s * 0.96, 16));
+        g.push(rod([5.928, 1.168, s * 0.86], [5.928, 1.29, s * -0.02], 0.008, 6), rod([5.92, 1.172, s * 0.86], [5.92, 1.294, s * -0.02], 0.005, 6));
+      }
+      out.push(mesh(merge(g), mat.black()));
+    }
     // 遮陽橫條
     out.push(mesh(span([L - 0.05, 2.36, -W + 0.18], [L - 0.028, 2.41, W - 0.18], 0.01), mat.black()));
     // 路線號碼牌（擋風玻璃左下，從車外看在左邊＝車的右側）
@@ -675,7 +854,7 @@ export function buildBus() {
   {
     const ledM = (t) => ledMat(new THREE.MeshStandardMaterial({map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.95, roughness: 0.3}));
     const front = ledTex([{t: '852', bold: true, size: 15, gap: 4, color: '#ff3b2a'}, {t: '樹林→北大社區', size: 13}], 136, 16, 12);
-    piece('sign', skGroups('sign', 'signF').map((g) => mesh(withUV(skGeo(g), (x, y, z) => [(1.0 - z) / 2.0, (y - 2.67) / 0.26]), ledM(front))), [3.5, 1.3, 0], 3);
+    piece('sign', skGroups('sign', 'signF').map((g) => mesh(withUV(skGeo(g), (x, y, z) => [(1.0 - z) / 2.0, (y - 2.67) / 0.26]).translate(0.022, 0, 0), ledM(front))), [3.5, 1.3, 0], 3);
     const rearT = ledTex([{t: '852', bold: true, size: 15, gap: 4, color: '#ff3b2a'}, {t: '北大社區', size: 13}], 100, 16, 12);
     piece('sign', skGroups('sign', 'signR').map((g) => mesh(withUV(skGeo(g), (x, y, z) => [(z + 0.86) / 1.72, (y - 2.61) / 0.26]), ledM(rearT))), [-4.2, 1.6, 0], 3);
     const sideT = ledTex([{t: '852', bold: true, size: 14, gap: 3, color: '#ff3b2a'}, {t: '北大社區', size: 12}], 84, 16, 10);
@@ -688,10 +867,28 @@ export function buildBus() {
   {
     const pm = mat.paint();
     pm.map = rearPaint();
-    const out = skMeshes('rear', pm, (x, y, z) => [(z + W) / (2 * W), (y - SKIRT) / (ROOF - SKIRT)], ['plateR']);
-    for (const g of skGroups('rear', 'plateR')) out.push(mesh(withUV(skGeo(g), (x, y, z) => [(z + 0.22) / 0.44, (y - 0.75) / 0.14]), new THREE.MeshStandardMaterial({map: plateTex('KKA-0852'), roughness: 0.4})));
-    // 車牌燈：照亮車牌，跟尾燈一起開
-    out.push(mesh(span([-L - 0.03, 0.91, -0.12], [-L - 0.005, 0.93, 0.12], 0.008), mat.lamp('#ffffff', 0.04, 'tail', 2.2)));
+    const out = skMeshes('rear', pm, (x, y, z) => [(z + W) / (2 * W), (y - SKIRT) / (ROOF - SKIRT)], ['plateR', 'tail', 'turn', 'rev']);
+    // 尾燈：直直一長條，上面橘色方向燈、中間兩格紅燈、下面白色倒車燈；燈罩裡有一條一條的橫紋
+    for (const g of skGroups('rear', 'tail')) out.push(mesh(splitParts(skGeo(g), (b) => b.min.y > 2).out, tagMat.tail()));
+    {
+      const cell = (y0, y1) => {
+        const l = [];
+        for (const s of [-1, 1]) {
+          l.push(span([-5.972, y0, s * 0.978], [-5.93, y1, s * 1.122], 0.014));
+          for (let y = y0 + 0.022; y < y1 - 0.012; y += 0.018) l.push(span([-5.9765, y - 0.0045, s * 0.99], [-5.97, y + 0.0045, s * 1.11], 0.003, 1));
+        }
+        return merge(l);
+      };
+      out.push(mesh(cell(1.155, 1.29), tagMat.turn()), mesh(merge([cell(1.015, 1.145), cell(0.875, 1.005)]), tagMat.tail()), mesh(cell(0.74, 0.865), tagMat.rev()));
+    }
+    // 車牌在左下方，跟車頭一樣是綠底白字；上面一盞車牌燈，跟尾燈一起開
+    {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.115), new THREE.MeshStandardMaterial({map: plateTex('KKA-0852'), roughness: 0.4}));
+      pl.rotation.y = -Math.PI / 2;
+      pl.position.set(-L - 0.012, 0.66, -0.42);
+      out.push(mesh(span([-L - 0.011, 0.595, -0.61], [-L, 0.725, -0.23], 0.008), mat.plastic('#2b2d30', 0.6)), pl);
+      out.push(mesh(span([-L - 0.035, 0.735, -0.52], [-L - 0.003, 0.755, -0.32], 0.008), mat.lamp('#ffffff', 0.04, 'tail', 2.2)));
+    }
     piece('rear', out, [-3.8, 0.9, 0], 2);
   }
 
@@ -795,7 +992,7 @@ export function buildBus() {
     piece('rails', [mesh(merge(g), mat.chrome())], [0, 3.0, 2.2], 3);
     // 吊環：灰色皮帶＋三角形握把，掛在兩條長扶手上
     const band = merge(skGroups('strapT', 'band').map((g2) => skGeo(g2)));
-    const tri = merge(skGroups('strapT', 'handle').map((g2) => skGeo(g2)));
+    const tri = refine([merge(skGroups('strapT', 'handle').map((g2) => skGeo(g2)))], {levels: 1, crease: 80})[0];
     const xs = [];
     for (let x = -4.05; x <= 4.45; x += 0.42) if (!poles.some(([px]) => Math.abs(px - x) < 0.12)) xs.push(x);
     const n = xs.length * 2;
@@ -895,23 +1092,7 @@ export function buildBus() {
   }
 
   // ---- 輪子：有胎紋的輪胎、碟形鋁圈、10 顆螺帽、後面的煞車鼓 ----
-  const tireGeo = (() => {
-    const R = R_TIRE;
-    const r = 0.287;
-    const h = 0.137;
-    const pts = [[r, -h * 0.9], [r + 0.03, -h], [R - 0.09, -h * 1.02], [R - 0.03, -h * 0.92], [R - 0.006, -h * 0.75]];
-    // 胎面：四條溝
-    const grooves = [-0.075, -0.026, 0.026, 0.075];
-    let y = -h * 0.7;
-    pts.push([R, y]);
-    for (const gy of grooves) {
-      pts.push([R, gy - 0.008], [R - 0.012, gy - 0.006], [R - 0.012, gy + 0.006], [R, gy + 0.008]);
-    }
-    pts.push([R, h * 0.7], [R - 0.006, h * 0.75], [R - 0.03, h * 0.92], [R - 0.09, h * 1.02], [r + 0.03, h], [r, h * 0.9]);
-    const g = new THREE.LatheGeometry(pts.map(([x, yy]) => new THREE.Vector2(x, yy)), 72);
-    g.rotateX(Math.PI / 2);
-    return g;
-  })();
+  const tireGeo = makeTire({R: R_TIRE, r: 0.287, w: 0.276, depth: 0.013});
   const rimGeo = (() => {
     // 鋁圈側面輪廓（半徑, 往外的深度），轉一圈成碟形
     const prof = [[0.0, 0.1], [0.11, 0.1], [0.13, 0.092], [0.2, 0.078], [0.255, 0.072], [0.275, 0.085], [0.287, 0.11], [0.29, 0.12], [0.282, 0.125], [0.27, 0.112], [0.27, -0.12], [0.287, -0.125]];
@@ -942,7 +1123,7 @@ export function buildBus() {
   const drumGeo = merge([cylZ(0.24, 0.18, 0, 0, -0.04, 32), cylZ(0.1, 0.3, 0, 0, -0.12, 16)]);
   const spinners = [];
   const steerers = [];
-  const tireM = mat.tire();
+  const tireM = tireMat(46);
   const rimM = mat.rim();
   const nutM = mat.alu();
   const holeM = new THREE.MeshBasicMaterial({color: '#2b2d30', side: THREE.DoubleSide});

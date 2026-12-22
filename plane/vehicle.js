@@ -38,7 +38,7 @@ export default {
       ${row(['飛多遠', 'Range'], `<b>16,100</b> ${HP(['公里', 'km'])}`)}
       ${row(['輪子', 'Wheels'], `<b>${SPEC.wheels}</b>`)}
     </dl>
-    <p class="src">${HP(['尺寸、重量、引擎、油量取自空中巴士公開的規格；座位照星宇航空公布的配置；空山金塗裝照模型照片做。客艙、貨艙、起落架艙的位置是簡化過的，不是原廠圖。', 'Size, weight, engines and fuel are from Airbus’s published specs; seats follow STARLUX’s published layout; the Airsorayama Gold paint follows a photo of a model. The cabin, cargo holds and gear bays are simplified, not factory drawings.'])}</p>`;
+    <p class="src">${HP(['尺寸、重量、引擎、油量取自空中巴士公開的規格；座位照星宇航空公布的配置；空山金塗裝照實機照片做。客艙、貨艙、起落架艙的位置是簡化過的，不是原廠圖。', 'Size, weight, engines and fuel are from Airbus’s published specs; seats follow STARLUX’s published layout; the Airsorayama Gold paint follows photos of the real plane. The cabin, cargo holds and gear bays are simplified, not factory drawings.'])}</p>`;
   },
   LAYERS: [
     {name: ['飛機外面', 'Outside the plane'], ids: ['nose', 'fuselage', 'doors', 'tailcone', 'fin', 'rudder', 'stab', 'elevator', 'antennas', 'pitot']},

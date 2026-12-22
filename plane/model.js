@@ -1,7 +1,8 @@
 // 星宇航空 A350-1000「空山金」：全部用程式產生，單位公尺（真實大小），整台在 root 縮成 1/6 放進場景。
 // x 往機頭，y 往上，z 往右翼。尺寸照 Airbus 公開規格：機長 73.79、翼展 64.75、機高 17.08、機身寬 5.96。
-// 外觀照 Aron 那台 1:200 模型的照片：金色機身和引擎、白色機翼和水平尾翼、金色垂直尾翼上白色標誌、
-// 鍍鉻的引擎進氣口和尾錐、機身上大小兩行 STARLUX AIRSORAYAMA。
+// 外觀照真的那架 B-58554（2026 年 8 月交機後的實機照片：Air Data News、Aviation Wire）：香檳金的機身和引擎、
+// 淺灰的機翼、灰色的水平尾翼、機身一行白字、垂直尾翼兩片白色葉形加一顆八角星、機腹深灰的流線、深色的尾錐。
+// 機頂和機腹的大字報導有寫、照片看得到一部分，確切位置是估的；翼尖小翼的金色照星宇公布的圖。
 // 2026-11-24 起：機翼、尾翼、舵面、引擎（Trent XWB）、起落架換成 Sketchfab 下載的精細模型（tools/plane_export.py → plane/sk/），
 // 機身還是程式畫，但每一站的寬高照下載的 A350-1000 外殼量（plane_meas.json），塗裝、窗戶燈、拆開的方式都不變。
 import * as THREE from 'three';
@@ -10,6 +11,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import SK_ZIP from './sk/plane.bin';
 import SK_META from './sk/plane.json';
 import MEAS from './sk/plane_meas.json';
+import {refine, openings, capOf, splitParts} from '../kit/geo.js';
 
 export const SCALE = 1 / 6;
 export const LEN = 73.79;
@@ -76,7 +78,7 @@ const DOORS = [6.82, 23.3, 42.38, 59.53]; // 機門中心離機頭的距離（Ai
 const xAt = (t) => NOSE_X - t;
 
 const COL = {
-  gold: '#c6a062', white: '#f3f3f0', cream: '#ebe5d8', dark: '#16181b', glass: '#1b2630', tire: '#1c1d1f',
+  gold: '#b9a478', belly: '#55565c', wing: '#d3d7da', stab: '#b7bbbf', white: '#f3f3f0', cream: '#ebe5d8', dark: '#16181b', glass: '#1b2630', tire: '#1c1d1f',
   metal: '#8d939a', strut: '#c9ccd0', red: '#d8352a', green: '#2fbf62',
 };
 const mat = {
@@ -370,52 +372,85 @@ function planform(rows, toSec) {
 }
 const hingePoint = (sec, fh) => sec.le.clone().addScaledVector(CHORD_DIR, fh * sec.c).addScaledVector(sec.up, naca(fh, sec.t, sec.camber || 0)[2] * sec.c);
 
-// ---------- 字：照模型上的未來感細線字（A 沒有橫線、M 是兩個山） ----------
-const GLYPH = {
-  S: {w: 0.72, d: [[[0.72, 0.06], [0.1, 0.06], [0.02, 0.14], [0.02, 0.42], [0.1, 0.5], [0.62, 0.5], [0.7, 0.58], [0.7, 0.86], [0.62, 0.94], [0, 0.94]]]},
-  T: {w: 0.76, d: [[[0, 0.06], [0.76, 0.06]], [[0.38, 0.06], [0.38, 1]]]},
-  A: {w: 0.86, d: [[[0, 1], [0.43, 0.04], [0.86, 1]]]},
-  R: {w: 0.72, d: [[[0.02, 1], [0.02, 0.06], [0.6, 0.06], [0.7, 0.16], [0.7, 0.42], [0.6, 0.52], [0.02, 0.52]], [[0.4, 0.52], [0.72, 1]]]},
-  L: {w: 0.62, d: [[[0.02, 0], [0.02, 0.94], [0.62, 0.94]]]},
-  U: {w: 0.72, d: [[[0.02, 0], [0.02, 0.84], [0.12, 0.94], [0.6, 0.94], [0.7, 0.84], [0.7, 0]]]},
-  X: {w: 0.82, d: [[[0, 0.02], [0.82, 1]], [[0.82, 0.02], [0, 1]]]},
-  I: {w: 0.06, d: [[[0.03, 0.04], [0.03, 1]]]},
-  O: {w: 0.92, circle: true},
-  Y: {w: 0.82, d: [[[0, 0.02], [0.41, 0.5], [0.82, 0.02]], [[0.41, 0.5], [0.41, 1]]]},
-  M: {w: 1.36, d: [[[0, 1], [0.34, 0.04], [0.68, 1], [1.02, 0.04], [1.36, 1]]]},
-  ' ': {w: 0.5, d: []},
+// ---------- 字：照實機照片描的「STARLUX」「AIRSORAYAMA」和機號（一個字高 = 175 單位，y 往下 147–322） ----------
+// 每一筆是中心線；['a', cx, cy, r, 起, 迄, 反向] 是圓弧（度），['q', 控制點, 終點] 是彎角
+const MARKS = {
+  STARLUX: {x0: 40, x1: 1712, lw: 31, d: [
+    [[262, 162], [96, 162], ['a', 96, 195, 33, -90, 90, 1], [205, 228], ['a', 205, 267, 39.5, -90, 90], [58, 307]],
+    [[290, 162], [490, 162]], [[390, 162], [390, 335]],
+    [[452, 335], [590, 162], [612, 162], [750, 335]],
+    [[768, 162], [930, 162], ['a', 930, 199, 37, -90, 90], [808, 236]], [[915, 236], [992, 335]],
+    [[1040, 140], [1040, 307], [1208, 307]],
+    [[1245, 140], [1245, 262], ['q', 1245, 307, 1290, 307], [1366, 307], ['q', 1411, 307, 1411, 262], [1411, 140]],
+    [[1452, 140], [1694, 330]], [[1694, 140], [1452, 330]],
+  ]},
+  AIRSORAYAMA: {x0: 40, x1: 2790, lw: 31, d: [
+    [[72, 335], [205, 162], [225, 162], [330, 307], [388, 307], [390, 140]],
+    [[445, 162], [612, 162], ['a', 612, 199, 37, -90, 90], [488, 236]],
+    [[598, 236], [652, 307], [905, 307], ['a', 905, 267, 40, 90, -90, 1], [760, 227], ['a', 760, 194.5, 32.5, 90, 270], [945, 162]],
+    [[1205, 162], [1330, 162], ['a', 1330, 199, 37, -90, 90], [1212, 236]],
+    [[1318, 236], [1372, 307], [1436, 307], [1568, 162], [1590, 162], [1745, 335]],
+    [[1655, 140], [1815, 252], [1815, 335]], [[1815, 252], [1935, 140]],
+    [[1890, 335], [2010, 162], [2030, 162], [2172, 307], [2222, 307], [2204, 162], [2268, 162], ['q', 2308, 162, 2316, 200], [2338, 335]],
+    [[2300, 190], ['q', 2312, 162, 2350, 162], [2390, 162], ['q', 2432, 162, 2440, 200], [2462, 335]],
+    [[2492, 335], [2612, 162], [2632, 162], [2772, 335]],
+  ], o: [1083, 235, 108, 74]},
+  'B-58554': {x0: 40, x1: 1015, lw: 30, d: (() => {
+    const five = (x) => [[x + 110, 162], [x + 15, 162], [x + 15, 222], [x + 80, 222], ['a', x + 80, 264.5, 42.5, -90, 90], [x, 307]];
+    return [
+      [[60, 162], [140, 162], ['a', 140, 197, 35, -90, 90], [60, 232], [60, 162]], [[60, 232], [148, 232], ['a', 148, 269.5, 37.5, -90, 90], [60, 307], [60, 232]],
+      [[235, 236], [310, 236]],
+      five(355), five(645), five(790 - 10),
+      [[535, 162], [585, 162], ['q', 612, 162, 612, 197], ['q', 612, 232, 585, 232], [535, 232], ['q', 508, 232, 508, 197], ['q', 508, 162, 535, 162]],
+      [[535, 232], [585, 232], ['q', 616, 232, 616, 270], ['q', 616, 307, 585, 307], [535, 307], ['q', 504, 307, 504, 270], ['q', 504, 232, 535, 232]],
+      [[985, 335], [985, 162], [915, 272], [1012, 272]],
+    ];
+  })()},
 };
-/** 把一行字畫成透明底的白色細線貼圖，回傳貼圖和長寬比。 */
-function wordTex(text, gap) {
-  const H = 140;
-  const lw = H * 0.085;
-  const pad = lw;
-  let wsum = 0;
-  for (const ch of text) wsum += GLYPH[ch].w + gap;
-  wsum -= gap;
-  const W = Math.ceil(wsum * H + pad * 2);
-  const tex = canvasTex(W, H + pad * 2, (g) => {
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = lw;
-    g.lineCap = 'butt';
-    g.lineJoin = 'round';
-    let x = pad;
-    for (const ch of text) {
-      const gl = GLYPH[ch];
-      if (gl.circle) {
-        g.beginPath();
-        g.arc(x + (gl.w * H) / 2, pad + H / 2, H / 2 - lw / 2, 0, Math.PI * 2);
-        g.stroke();
-      }
-      for (const path of gl.d || []) {
-        g.beginPath();
-        path.forEach(([px, py], i) => (i ? g.lineTo(x + px * H, pad + py * H) : g.moveTo(x + px * H, pad + py * H)));
-        g.stroke();
-      }
-      x += (gl.w + gap) * H;
-    }
+/** 把一個字標畫在 g 上：左上角 (0, 0)，字高 h 像素 */
+function drawMark(g, name, h, color = '#f6f4ee') {
+  const M = MARKS[name], k = h / 175;
+  g.save();
+  g.scale(k, k);
+  g.translate(-M.x0, -147);
+  g.beginPath();
+  g.rect(M.x0, 147, M.x1 - M.x0, 175); // 斜筆畫的頭尾切平
+  g.clip();
+  g.strokeStyle = g.fillStyle = color;
+  g.lineWidth = M.lw;
+  g.lineJoin = 'round';
+  const D = Math.PI / 180;
+  for (const path of M.d) {
+    g.beginPath();
+    path.forEach((q, i) => {
+      if (q[0] === 'a') g.arc(q[1], q[2], q[3], q[4] * D, q[5] * D, q[4] === -90 && q[6] ? true : !!q[6]);
+      else if (q[0] === 'q') g.quadraticCurveTo(q[1], q[2], q[3], q[4]);
+      else if (i) g.lineTo(q[0], q[1]);
+      else g.moveTo(q[0], q[1]);
+    });
+    g.stroke();
+  }
+  if (M.o) { // AIRSORAYAMA 中間的 O：扁圓環，一條橫線、中間一顆球
+    const [x, y, a, b] = M.o;
+    g.beginPath();
+    g.ellipse(x, y, a, b, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.fillRect(x - a, y - 5, a * 2, 10);
+    g.beginPath();
+    g.arc(x, y, 20, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+const markAspect = (name) => (MARKS[name].x1 - MARKS[name].x0) / 175;
+/** 字標貼圖（透明底），回傳貼圖和長寬比 */
+function markTex(name, h = 150) {
+  const pad = Math.round(h * 0.06), W = Math.ceil(markAspect(name) * h) + pad * 2;
+  const tex = canvasTex(W, h + pad * 2, (g) => {
+    g.translate(pad, pad);
+    drawMark(g, name, h);
   });
-  return {tex, aspect: W / (H + pad * 2), padFrac: pad / (H + pad * 2)};
+  return {tex, aspect: W / (h + pad * 2), padFrac: pad / (h + pad * 2)};
 }
 /** 貼在曲面上的一張貼紙：surf(a, b) 回傳表面點和法線，a、b 是 0–1。 */
 function decal(surf, na, nb, lift = 0.025) {
@@ -444,8 +479,8 @@ function decal(surf, na, nb, lift = 0.025) {
   return g;
 }
 /** 機身側面的一行字：side 1 右邊、-1 左邊；兩邊都從看的人的左邊讀到右邊。 */
-function fuseText(text, gap, tStart, yBottom, cap, side) {
-  const {tex, aspect, padFrac} = wordTex(text, gap);
+function fuseText(name, tStart, yBottom, cap, side) {
+  const {tex, aspect, padFrac} = markTex(name);
   const hTot = cap / (1 - 2 * padFrac);
   const len = hTot * aspect;
   const geo = decal((a, b) => {
@@ -459,140 +494,254 @@ function fuseText(text, gap, tStart, yBottom, cap, side) {
   }, Math.ceil(len / 0.5), 8, 0.02);
   // 讀的方向和 uv 的 u 要一致：右邊的 a 是從機尾往機頭，所以 u 不用翻；兩邊的 v 都是往上
   const m = new THREE.MeshStandardMaterial({map: tex, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false});
-  tex.flipY = true;
   const o = new THREE.Mesh(geo, m);
   o.renderOrder = 1;
   return o;
 }
 
-/** 機身塗裝貼圖：金色底、窗戶、門的框線、駕駛艙的黑色面罩。u = t/LEN、v = θ/2π（v = 0 在正上方）。 */
-function fuseLivery(glowOnly = false) {
+/** 機身塗裝貼圖：香檳金底、機腹深灰的流線、機腹的大字。u = t/LEN、v = θ/2π（v = 0 在正上方，0.5 在正下方）。 */
+function fuseLivery() {
   const W = 4096;
   const H = 1024;
   const X = (t) => (t / LEN) * W;
-  const Y = (th) => (th / (Math.PI * 2)) * H;
-  const deg = Math.PI / 180;
+  const Y = (deg) => (deg / 360) * H;
   return canvasTex(W, H, (g) => {
-    if (glowOnly) {
-      // 客艙燈打開時窗戶發亮用的遮罩：黑底，只有窗戶是暖黃色
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, W, H);
-      for (const side of [1, -1])
-        for (let t = 9.6; t < 63.2; t += 0.62) {
-          if (DOORS.some((d) => Math.abs(d - t) < 1.05) || (t > 30.6 && t < 31.4)) continue;
-          const cy = Y(thetaAtY(t, FLOOR_Y + 1.1, side));
-          const w = (0.25 / LEN) * W;
-          const h = (0.37 / (2 * Math.PI * RZ)) * H;
-          g.fillStyle = '#ffd08a';
-          g.beginPath();
-          g.roundRect(X(t) - w / 2, cy - h / 2, w, h, w * 0.45);
-          g.fill();
-        }
-      return;
-    }
     g.fillStyle = COL.gold;
     g.fillRect(0, 0, W, H);
     // 很淡的蒙皮接縫
-    g.strokeStyle = 'rgba(80,60,30,0.10)';
-    g.lineWidth = 1.5;
-    for (let t = 10; t < 70; t += 6.2) {
+    g.strokeStyle = 'rgba(70,55,30,0.16)';
+    g.lineWidth = 1.4;
+    for (const t of [3.1, 12.6, 19.4, 28.2, 38.6, 46.2, 53.4, 60.9]) {
       g.beginPath();
       g.moveTo(X(t), 0);
       g.lineTo(X(t), H);
       g.stroke();
     }
-    for (const side of [1, -1]) {
-      // 窗戶：窗戶中心在地板上 1.1 公尺，間距 0.62 公尺，門旁邊空出來
-      const yWin = FLOOR_Y + 1.1;
-      for (let t = 9.6; t < 63.2; t += 0.62) {
-        if (DOORS.some((d) => Math.abs(d - t) < 1.05)) continue;
-        if (t > 30.6 && t < 31.4) continue;
-        const th = thetaAtY(t, yWin, side);
-        const cx = X(t);
-        const cy = Y(th);
-        const w = (0.27 / LEN) * W;
-        const h = (0.4 / (2 * Math.PI * RZ)) * H;
-        g.fillStyle = '#1c2630';
-        g.beginPath();
-        g.roundRect(cx - w / 2, cy - h / 2, w, h, w * 0.45);
-        g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.14)';
-        g.beginPath();
-        g.roundRect(cx - w / 2 + 2, cy - h / 2 + 2, w * 0.4, h * 0.45, 3);
-        g.fill();
-      }
-      // 門：1.07 × 1.93 公尺，框線加一個小窗
-      for (const d of DOORS) {
-        const thTop = thetaAtY(d, FLOOR_Y + 1.93, side);
-        const thBot = thetaAtY(d, FLOOR_Y, side);
-        const y0 = Y(Math.min(thTop, thBot));
-        const y1 = Y(Math.max(thTop, thBot));
-        const x0 = X(d - 0.535);
-        const x1 = X(d + 0.535);
-        g.strokeStyle = 'rgba(60,45,20,0.55)';
-        g.lineWidth = 2.5;
-        g.beginPath();
-        g.roundRect(x0, y0, x1 - x0, y1 - y0, 6);
-        g.stroke();
-        const thw = thetaAtY(d, FLOOR_Y + 1.3, side);
-        g.fillStyle = '#1c2630';
-        g.beginPath();
-        g.arc((x0 + x1) / 2, Y(thw), 6, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    // 駕駛艙的黑色面罩：跨過正上方（θ = 0），畫兩次（貼圖上下兩邊各一半）
-    const mask = (off) => {
-      g.fillStyle = '#101214';
-      g.beginPath();
-      const pts = [[2.55, -12], [2.6, 12], [3.0, 40], [3.55, 62], [4.3, 76], [5.15, 74], [5.05, 60], [4.5, 44], [4.05, 22], [3.95, 0], [4.05, -22], [4.5, -44], [5.05, -60], [5.15, -74], [4.3, -76], [3.55, -62], [3.0, -40], [2.6, -12]];
-      pts.forEach(([t, a], i) => (i ? g.lineTo(X(t), Y(a * deg) + off) : g.moveTo(X(t), Y(a * deg) + off)));
-      g.closePath();
-      g.fill();
-      // 窗框：細細的灰線把面罩分成六片窗
-      g.strokeStyle = 'rgba(120,125,130,0.5)';
-      g.lineWidth = 2;
-      for (const a of [0, 30, -30, 58, -58]) {
-        g.beginPath();
-        g.moveTo(X(2.6), Y(a * deg) + off);
-        g.lineTo(X(5.1), Y(a * deg) + off);
-        g.stroke();
-      }
+    // 機腹：深灰色，往前收成一個尖角（實機照片：從前起落架後面開始，到機腹整流罩變寬），前面還有一道金色斜斜切過去
+    const EDGE = [[11.5, 0], [15, 11], [19, 21], [23, 29], [28, 35], [36, 37], [48, 36], [54, 30], [60, 21], [66, 11], [71, 0]];
+    g.fillStyle = COL.belly;
+    g.beginPath();
+    const side = (sg) => {
+      const pts = (sg > 0 ? EDGE : [...EDGE].reverse()).map(([t, a]) => [X(t), Y(180 + sg * a)]);
+      pts.forEach(([x, y], i) => {
+        if (!i) return sg > 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+        const [px, py] = pts[i - 1];
+        g.bezierCurveTo(px + (x - px) * 0.5, py + (y - py) * 0.42, px + (x - px) * 0.5, py + (y - py) * 0.58, x, y);
+      });
     };
-    // 駕駛艙的黑色面罩改用下載模型的窗戶本身（照真的 A350 外形），這裡不再畫，不然會疊成兩層
-    void mask;
+    side(1);
+    side(-1);
+    g.fill();
+    g.fillStyle = COL.gold;
+    for (const sg of [1, -1]) {
+      g.beginPath();
+      g.moveTo(X(12.5), Y(180));
+      g.quadraticCurveTo(X(18), Y(180 + sg * 7), X(24.5), Y(180 + sg * 33));
+      g.lineTo(X(21.6), Y(180 + sg * 30));
+      g.quadraticCurveTo(X(16.5), Y(180 + sg * 9), X(12.5), Y(180));
+      g.fill();
+    }
+    // 機腹的大字：站在飛機左邊往上看是正的（往機尾讀）
+    const cap = 1.25;
+    const h = (cap / (2 * Math.PI * RZ)) * H;
+    const kx = W / LEN / (H / (2 * Math.PI * RZ));
+    g.save();
+    g.translate(X(18.6), Y(180) + h / 2);
+    g.scale(kx, -1);
+    drawMark(g, 'STARLUX', h);
+    g.translate((markAspect('STARLUX') + 1.1) * h, 0);
+    drawMark(g, 'AIRSORAYAMA', h);
+    g.restore();
   }, {flip: false});
 }
 
-function finLogo() {
-  // 星宇的尾翼標誌：三段斜斜的白色長條排成 S，中間有一個四角星
-  return canvasTex(512, 512, (g, w) => {
-    g.fillStyle = '#ffffff';
-    const bar = (x, y, len) => {
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + len, y);
-      g.lineTo(x + len - 70, y + 92);
-      g.lineTo(x - 70, y + 92);
-      g.closePath();
-      g.fill();
-    };
-    bar(190, 50, 270);
-    bar(150, 210, 230);
-    bar(110, 370, 270);
-    g.fillStyle = '#ffffff';
+/** 機腹整流罩：包住機翼根部的大鼓包。下載模型的這一塊是皺的，所以照它的長寬高（離機頭 25–48 m、半寬 3.7 m、底部離地 2.34 m）用平滑的截面重畫 */
+function wingFairing() {
+  const T0 = 24.6, T1 = 49, NT = 56, NH = 72, A0 = 104;
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= NT; i++) {
+    const t = T0 + ((T1 - T0) * i) / NT;
+    const grow = smooth01((t - T0) / 5.2) * smooth01((T1 - t) / 8.5);
+    for (let j = 0; j <= NH; j++) {
+      const a = A0 + ((360 - 2 * A0) * j) / NH, th = (a * Math.PI) / 180, d = Math.min(a, 360 - a);
+      const c = Math.cos(th), s = Math.sin(th), base = fusePoint(t, th);
+      const n = 2.75, R = (Math.abs(s / 3.72) ** n + Math.abs(c / 3.58) ** n) ** (-1 / n); // 下半圈方一點的截面
+      const r0 = Math.hypot(base.y - CY, base.z), k = grow * smooth01((d - A0 - 1) / 27);
+      const r = r0 + (R - r0) * k - (k < 0.002 ? 0.02 : 0);
+      pos.push(xAt(t), CY + r * c, r * s);
+      uv.push(t / LEN, a / 360);
+    }
+  }
+  const W = NH + 1;
+  for (let i = 0; i < NT; i++) for (let j = 0; j < NH; j++) {
+    const p = i * W + j, q = p + W;
+    idx.push(p, q, p + 1, q, q + 1, p + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 客艙窗戶：一扇一扇真的做出來（圓角長方形的玻璃＋淺色窗框），貼在機身表面，近看邊緣才會利落 */
+function cabinWindows(side) {
+  const glass = {pos: [], idx: []}, rim = {pos: [], idx: []};
+  const n = 20;
+  const yc = FLOOR_Y + 1.1;
+  // 超橢圓：比橢圓方一點，照實機的窗形
+  const pt = (t, w, h, k, lift) => {
+    const a = (k / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 0.74;
+    const tt = t + Math.sign(c) * Math.abs(c) ** e * (w / 2), y = yc + Math.sign(s) * Math.abs(s) ** e * (h / 2);
+    return fusePoint(tt, thetaAtY(tt, y, side), lift).toArray();
+  };
+  const quad = (o, a, b, c, d) => (side > 0 ? o.idx.push(a, b, c, b, d, c) : o.idx.push(a, c, b, b, c, d));
+  for (let t = 8.62; t < 58.6; t += 0.635) {
+    if (DOORS.some((d) => Math.abs(d - t) < 0.98)) continue;
+    let b = glass.pos.length / 3;
+    glass.pos.push(...fusePoint(t, thetaAtY(t, yc, side), 0.009).toArray());
+    for (let k = 0; k < n; k++) glass.pos.push(...pt(t, 0.25, 0.37, k, 0.009));
+    for (let k = 0; k < n; k++) {
+      const p = b + 1 + k, q = b + 1 + ((k + 1) % n);
+      side > 0 ? glass.idx.push(b, q, p) : glass.idx.push(b, p, q);
+    }
+    b = rim.pos.length / 3;
+    for (let k = 0; k < n; k++) rim.pos.push(...pt(t, 0.25, 0.37, k, 0.009), ...pt(t, 0.275, 0.395, k, 0.02), ...pt(t, 0.32, 0.445, k, 0.008));
+    for (let k = 0; k < n; k++) for (const j of [0, 1]) {
+      const p = b + k * 3 + j, q = b + ((k + 1) % n) * 3 + j;
+      quad(rim, p, q, p + 1, q + 1);
+    }
+  }
+  return [glass, rim].map((o) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
+    g.setIndex(o.idx);
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+// 垂直尾翼：左右兩面的圖案一樣（都是星星在後、葉形跟著前緣斜），直接從側面投影上去
+const FIN = {x0: -37.2, y0: 7.6, w: 15.4, h: 10.2};
+function finTex() {
+  const K = 132;
+  return canvasTex(Math.round(FIN.w * K), Math.round(FIN.h * K), (g, w, h) => {
+    const X = (x) => (x - FIN.x0) * K, Y = (y) => h - (y - FIN.y0) * K;
+    g.fillStyle = COL.gold;
+    g.fillRect(0, 0, w, h);
+    // 前緣上半段是銀色的金屬包邊
+    const le = (y) => -33.4 + (17.4 - y) * 0.97;
+    g.fillStyle = '#d3d5d8';
     g.beginPath();
-    const cx = 120;
-    const cy = 150;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-      const r = i % 2 ? 16 : 58;
-      g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    g.moveTo(X(le(17.0) - 0.34), Y(16.9)); g.lineTo(X(le(17.0) + 1.2), Y(17.0)); g.lineTo(X(le(11.9) + 1.2), Y(11.9)); g.lineTo(X(le(11.9) - 0.34), Y(11.75));
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#f4f2ec';
+    // 兩片葉形：後上角、前下角是尖的，前上角、後下角是圓的（四個角的位置從實機照片換算）
+    for (const [a, b, c, d] of [[[-34.2, 14.93], [-32.51, 14.98], [-30.57, 13.07], [-32.15, 13.02]], [[-33.92, 12.89], [-32.34, 12.96], [-30.32, 10.97], [-31.84, 10.9]]]) {
+      const P = ([x, y]) => [X(x), Y(y)], L = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+      const [A, B, C, D] = [a, b, c, d].map(P);
+      g.beginPath();
+      g.moveTo(...A);
+      g.lineTo(...L(A, B, 0.68)); g.quadraticCurveTo(...B, ...L(B, C, 0.22));
+      g.lineTo(...C);
+      g.lineTo(...L(C, D, 0.62)); g.quadraticCurveTo(...D, ...L(D, A, 0.22));
+      g.lineTo(...L(D, A, 0.86)); g.quadraticCurveTo(...L(D, A, 0.97), ...A);
+      g.fill();
+    }
+    // 八角星：上下、左右四根長的，中間四根短的
+    g.beginPath();
+    const R = [0.76, 0.3, 0.6, 0.3];
+    for (let i = 0; i < 16; i++) {
+      const an = (i / 16) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 0.12 : R[(i / 2) % 4];
+      g.lineTo(X(-34.39) + Math.cos(an) * r * K, Y(13.85) + Math.sin(an) * r * K);
     }
     g.closePath();
     g.fill();
-    void w;
   });
+}
+const planar = (geo, fu, fv) => {
+  const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) uv[i * 2] = fu(p.getX(i), p.getY(i), p.getZ(i)), uv[i * 2 + 1] = fv(p.getX(i), p.getY(i), p.getZ(i));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+};
+
+// 機翼：從正上方投影的一張圖，左右共用：淺灰底、前緣一條銀色金屬、縫翼和翼板的細接縫
+const WING = {x0: -14, w: 25.6, z0: 2.8, d: 28.2};
+const WING_LE = monotone([3, 4.5, 6, 7.5, 10.5, 13.5, 30.5], [10.37, 9.58, 8.4, 7.25, 5.26, 2.9, -9.0]);
+const WING_TE = monotone([3, 9, 10.5, 13.5, 30.5], [-2.7, -2.92, -3.15, -4.16, -11.1]);
+function wingTex() {
+  return canvasTex(2048, 2048, (g, w, h) => {
+    const X = (x) => ((x - WING.x0) / WING.w) * w, Z = (z) => h - ((z - WING.z0) / WING.d) * h;
+    const at = (z, f) => [X(WING_LE(z) - f * (WING_LE(z) - WING_TE(z))), Z(z)];
+    g.fillStyle = COL.wing;
+    g.fillRect(0, 0, w, h);
+    const line = (f, za, zb) => {
+      g.beginPath();
+      for (let z = za; z <= zb + 1e-6; z += (zb - za) / 24) g.lineTo(...at(z, f));
+      g.stroke();
+    };
+    // 前緣的金屬（起飛時會伸出去的縫翼，前面沒有上漆）
+    g.fillStyle = '#a9afb6';
+    g.beginPath();
+    for (let z = 4.5; z <= 30; z += 0.5) g.lineTo(X(WING_LE(z) + 1.5), Z(z));
+    for (let z = 30; z >= 4.5; z -= 0.5) g.lineTo(X(WING_LE(z) - 0.42 - (WING_LE(z) - WING_TE(z)) * 0.018), Z(z));
+    g.fill();
+    g.strokeStyle = 'rgba(70,76,84,0.62)';
+    g.lineWidth = 2.2;
+    line(0.13, 4.6, 29.6);
+    for (const z of [4.6, 10.1, 13.9, 17.8, 21.7, 25.7, 29.6]) { // 內側一片下垂前緣＋外側六片縫翼（分段的位置是估的）
+      g.beginPath();
+      g.moveTo(X(WING_LE(z) + 1), Z(z));
+      g.lineTo(...at(z, 0.13));
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(70,76,84,0.3)';
+    g.lineWidth = 1.4;
+    line(0.2, 3.2, 30);
+    line(0.58, 3.2, 30);
+    for (const z of [6.4, 10.4, 14.8, 19.2, 23.6, 27.8]) {
+      g.beginPath();
+      g.moveTo(...at(z, 0.2));
+      g.lineTo(...at(z, 0.58));
+      g.stroke();
+    }
+  });
+}
+
+/** 駕駛艙的六片窗：黑色框裡面一片一片的玻璃（正前方兩片大的、兩側各兩片），照實機照片。u = 繞機身的角度、v = 從前到後 */
+function cockpitTex(thMax) {
+  return canvasTex(2048, 512, (g, w, h) => {
+    const X = (deg) => (deg / thMax / 2 + 0.5) * w;
+    g.fillStyle = '#17181b';
+    g.fillRect(0, 0, w, h);
+    const pane = (pts, r) => {
+      const q = pts.map(([d, v]) => [X(d), v * h]);
+      const n = q.length;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = q[(i + n - 1) % n], b = q[i];
+        i ? 0 : g.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        g.arcTo(b[0], b[1], q[(i + 1) % n][0], q[(i + 1) % n][1], r);
+      }
+      g.closePath();
+      const f = g.createLinearGradient(0, h * 0.1, 0, h * 0.95);
+      f.addColorStop(0, '#5f7280');
+      f.addColorStop(1, '#33414c');
+      g.fillStyle = f;
+      g.fill();
+      g.strokeStyle = '#8d9297';
+      g.lineWidth = 5;
+      g.stroke();
+    };
+    for (const s of [1, -1]) {
+      pane([[s * 1.8, 0.14], [s * 33, 0.14], [s * 28, 0.88], [s * 1.8, 0.88]], 34);
+      pane([[s * 37, 0.14], [s * 54, 0.16], [s * 50, 0.86], [s * 32, 0.87]], 30);
+      pane([[s * 58, 0.18], [s * 70, 0.3], [s * 66, 0.8], [s * 54, 0.85]], 30);
+    }
+  }, {flip: false});
 }
 
 // ---------- 主體 ----------
@@ -645,21 +794,26 @@ export function buildPlane() {
   };
 
   const goldM = mat.gold();
-  const whiteM = mat.white();
   const creamM = mat.cream();
   const livery = fuseLivery();
   livery.wrapT = THREE.RepeatWrapping;
   const liveryM = mat.gold();
   liveryM.color.set('#ffffff');
   liveryM.map = livery;
-  // 客艙燈：窗戶從裡面亮起來
-  const glow = fuseLivery(true);
-  glow.wrapT = THREE.RepeatWrapping;
-  liveryM.emissive.set('#ffffff');
-  liveryM.emissiveMap = glow;
-  liveryM.emissiveIntensity = 0;
-  liveryM.userData.light = 'cabin';
-  liveryM.userData.lamp = {on: 1.8, off: 0};
+  const wingM = mat.white();
+  wingM.color.set('#ffffff');
+  wingM.map = wingTex();
+  const stabM = mat.white();
+  stabM.color.set(COL.stab);
+  const greyM = mat.white();
+  greyM.color.set(COL.wing);
+  const wingUV = (geo) => planar(geo, (x) => (x - WING.x0) / WING.w, (x, y, z) => (Math.abs(z) - WING.z0) / WING.d);
+  // 客艙窗戶：平常是深藍灰的玻璃，客艙燈打開時從裡面亮起來
+  const windowM = new THREE.MeshPhysicalMaterial({color: '#25303d', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, emissive: '#ffd08a', emissiveIntensity: 0, side: THREE.DoubleSide});
+  windowM.userData.light = 'cabin';
+  windowM.userData.lamp = {on: 1.8, off: 0};
+  const rimWinM = mat.plastic('#d8d3c4', 0.4);
+  rimWinM.side = THREE.DoubleSide;
 
   // ================= 第一層：機身外殼 =================
   const deg = Math.PI / 180;
@@ -667,48 +821,47 @@ export function buildPlane() {
   const T_TAIL = SEAM_T;
   {
     // 機頭：含駕駛艙窗戶，往前拆
-    const out = [...skGroups('noseSkin').map((g) => mesh(skinGeo(g), liveryM)), mesh(fuseGeo(0.6, T_NOSE, 0, Math.PI * 2, {grow: -0.12, inside: true}), creamM)];
+    const out = [...skGroups('noseSkin').map((g) => mesh(skinGeo(g), liveryM)), mesh(fuseGeo(1.3, T_NOSE, 0, Math.PI * 2, {grow: -0.2, inside: true}), creamM)];
     // 駕駛艙窗戶：下載的模型（A350 招牌的「浣熊眼罩」黑框窗）
-    const glassM = new THREE.MeshPhysicalMaterial({color: '#0d1318', roughness: 0.08, metalness: 0.2, clearcoat: 1, envMapIntensity: 1.1, side: THREE.DoubleSide});
-    const glassMs = skGroups('nose').map((g) => mesh(skGeo(g), glassM));
-    out.push(...glassMs);
-    // 窗框：真的 A350 駕駛艙是 6 片窗（正前方 2 片擋風玻璃、兩側各 2 片側窗），中間用深灰色窗框隔開。
-    // 從機身中心往外打線找到玻璃表面，沿著機身方向拉一條細帶貼在玻璃上
+    const glassMs = skGroups('nose').map((g) => mesh(skGeo(g), null));
     {
-      const rc = new THREE.Raycaster();
-      const frames = [];
-      for (const thDeg of [0, 31, -31, 60, -60]) {
-        const th = (thDeg * Math.PI) / 180;
-        const hits = [];
-        for (let t = 1.4; t <= 4.2; t += 0.08) {
-          const o = new THREE.Vector3(NOSE_X - t, CY + fDy(t), 0);
-          const d = new THREE.Vector3(0, Math.cos(th), Math.sin(th));
-          rc.set(o, d);
-          const h = rc.intersectObjects(glassMs, false).filter((x) => x.distance > 0.3).pop();
-          if (h) hits.push({p: h.point.clone(), n: h.face.normal.clone()});
-        }
-        if (hits.length < 2) continue;
-        const pos = [];
-        const idx = [];
-        hits.forEach(({p, n}, i) => {
-          if (n.dot(new THREE.Vector3(0, Math.cos(th), Math.sin(th))) < 0) n.negate();
-          const along = new THREE.Vector3(1, 0, 0);
-          const side = new THREE.Vector3().crossVectors(n, along).normalize().multiplyScalar(0.035);
-          const q = p.clone().addScaledVector(n, 0.012);
-          pos.push(...q.clone().add(side).toArray(), ...q.clone().sub(side).toArray());
-          if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+      // 每個角度，玻璃從離機頭多遠開始、到多遠結束：貼圖的 v 照這個攤平，窗框就會跟著眼罩的弧度走
+      const vs = glassMs.flatMap((m) => {
+        const p = m.geometry.attributes.position;
+        return [...Array(p.count).keys()].map((i) => {
+          const t = NOSE_X - p.getX(i);
+          return {t, a: (Math.atan2(p.getZ(i), p.getY(i) - CY - fDy(t)) * 180) / Math.PI};
         });
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setIndex(idx);
-        g.computeVertexNormals();
-        frames.push(g);
+      });
+      const thMax = Math.max(...vs.map((v) => Math.abs(v.a)));
+      const st = [];
+      for (let a = -thMax; a <= thMax + 0.01; a += thMax / 24) {
+        const near = vs.filter((v) => Math.abs(v.a - a) < 3.2).map((v) => v.t);
+        if (near.length) st.push([a, Math.min(...near), Math.max(...near)]);
       }
-      if (frames.length) {
-        const fm = mat.plastic('#3a3e43', 0.45);
-        fm.side = THREE.DoubleSide;
-        out.push(mesh(merge(frames), fm));
+      const lo = monotone(st.map((q) => q[0]), st.map((q) => q[1])), hi = monotone(st.map((q) => q[0]), st.map((q) => q[2]));
+      const ang = (x, y, z) => (Math.atan2(z, y - CY - fDy(NOSE_X - x)) * 180) / Math.PI;
+      const glassM = new THREE.MeshPhysicalMaterial({color: '#ffffff', map: cockpitTex(thMax), roughness: 0.14, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide});
+      for (const m of glassMs) {
+        planar(m.geometry, (x, y, z) => ang(x, y, z) / thMax / 2 + 0.5, (x, y, z) => {
+          const a = ang(x, y, z), l = lo(a), h = hi(a);
+          return h - l < 0.02 ? 0.5 : (NOSE_X - x - l) / (h - l);
+        });
+        m.material = glassM;
       }
+      out.push(...glassMs);
+      // 雨刷：停在正中間的柱子兩邊，直直收著
+      const rc = new THREE.Raycaster(), wp = [];
+      for (const s2 of [-1, 1]) {
+        const line = [];
+        for (let t = 1.75; t <= 2.95; t += 0.15) {
+          rc.set(new THREE.Vector3(NOSE_X - t, 30, s2 * 0.06), new THREE.Vector3(0, -1, 0));
+          const h = rc.intersectObjects(glassMs, false)[0];
+          if (h) line.push(h.point.add(new THREE.Vector3(0.012, 0.035, 0)));
+        }
+        if (line.length > 2) wp.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 16, 0.017, 6));
+      }
+      if (wp.length) out.push(mesh(merge(wp), mat.plastic('#26282b', 0.5)));
     }
     // 接口蓋一圈 4 公分的細帶（同樣的塗裝，凸出 4 mm），把兩塊網格接縫的細縫蓋住；真的飛機這裡也有一圈蒙皮接縫
     out.push(mesh(fuseGeo(SEAM_N - 0.02, SEAM_N + 0.02, 0, Math.PI * 2, {grow: 0.004}), liveryM));
@@ -735,9 +888,24 @@ export function buildPlane() {
     const L = [235 * deg, 298 * deg];
     const shell = (a, b) => [mesh(fuseGeo(T_NOSE, T_TAIL, a, b), liveryM), mesh(fuseGeo(T_NOSE, T_TAIL, a, b, {grow: -0.1, inside: true}), creamM)];
     const lid = shell(...TOP);
-    // 大字：STARLUX AIRSORAYAMA，上面一行大、窗戶上面一行小（照模型照片）
-    for (const side of [1, -1]) {
-      lid.push(fuseText('STARLUX AIRSORAYAMA', 1.0, 8, CY + 1.5, 1.35, side));
+    // 機頂正中間的大字（從左邊看是正的）；機身兩側的字在兩面牆上
+    {
+      const cap = 1.25;
+      let t0 = 9;
+      for (const w of ['STARLUX', 'AIRSORAYAMA']) {
+        const {tex, aspect, padFrac} = markTex(w);
+        const hTot = cap / (1 - 2 * padFrac), len = hTot * aspect, t1 = t0;
+        const o = new THREE.Mesh(
+          decal((a, b) => {
+            const t = t1 + a * len, th = ((b - 0.5) * hTot) / RZ;
+            return [fusePoint(t, th), new THREE.Vector3(0, Math.cos(th), Math.sin(th))];
+          }, Math.ceil(len / 0.6), 6, 0.015),
+          new THREE.MeshStandardMaterial({map: tex, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false}),
+        );
+        o.renderOrder = 1;
+        lid.push(o);
+        t0 += len + cap * 1.1;
+      }
     }
     // 防撞燈（上）：機身頂上一顆紅燈
     {
@@ -750,23 +918,26 @@ export function buildPlane() {
     piece('fuselage', lid, [0, 16, 0], 1);
     const wr = shell(...R);
     const wl = shell(...L);
-    wr.push(fuseText('STARLUX AIRSORAYAMA', 0.42, 9.6, CY + 0.58, 0.75, 1));
-    wl.push(fuseText('STARLUX AIRSORAYAMA', 0.42, 9.6, CY + 0.58, 0.75, -1));
+    // 機身兩側：窗戶上面一行字（STARLUX 在 1、2 號門中間，AIRSORAYAMA 從 2 號門後面開始）、機號在 1 號門後面窗戶下和 4 號門前面窗戶上
+    for (const [w, side] of [[wr, 1], [wl, -1]]) {
+      w.push(fuseText('STARLUX', 15.0, CY + 0.66, 0.7, side), fuseText('AIRSORAYAMA', 24.5, CY + 0.66, 0.7, side));
+      w.push(fuseText('B-58554', 7.95, CY - 0.5, 0.27, side), fuseText('B-58554', 56.6, CY + 0.62, 0.27, side));
+      const [gl, rim] = cabinWindows(side);
+      const a = new THREE.Mesh(gl, windowM), b = new THREE.Mesh(rim, rimWinM);
+      a.receiveShadow = b.receiveShadow = true;
+      w.push(a, b);
+    }
     piece('fuselage', wr, [0, 4, 10], 1);
     piece('fuselage', wl, [0, 4, -10], 1);
-    // 肚子：機身底部加上白色的機腹整流罩（包住機翼根部和主起落架艙；下載的模型）
+    // 肚子：機身底部加上機腹整流罩（包住機翼根部和主起落架艙），塗裝接著機身：兩側金色、底下深灰
     const belly = shell(...BOT);
-    for (const g of skGroups('belly')) belly.push(mesh(skGeo(g), whiteM));
-    // 防撞燈（下）、降落燈（機腹前端兩顆，朝前）
+belly.push(mesh(wingFairing(), liveryM));
+    // 防撞燈（下）；降落燈在機翼根部的前緣裡
     {
       const b = new THREE.SphereGeometry(0.2, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
       b.scale(1.4, 0.8, 1);
       b.translate(xAt(40), CY - 2.2 - 1.4, 0);
       belly.push(mesh(b, mat.lamp('#ff2a1a', 0.04, 'beacon', 4)));
-      for (const s2 of [-1, 1]) {
-        belly.push(mesh(cylX(0.16, 0.08, xAt(28.4), CY - 2.95, s2 * 1.25, 20), mat.chrome()));
-        belly.push(mesh(cylX(0.13, 0.06, xAt(28.4) + 0.03, CY - 2.95, s2 * 1.25, 20), mat.lamp('#fff8e6', 0.04, 'landing', 5)));
-      }
     }
     piece('fuselage', belly, [0, -1.2, 0], 1);
     // 天線：機背兩片、機腹兩片小刀片
@@ -786,24 +957,39 @@ export function buildPlane() {
         return g;
       };
       const am = mat.plastic('#dcdcd6', 0.4);
-      piece('antennas', [mesh(merge([blade(20, true), blade(38, true)]), am)], [0, 17.5, 0], 1);
+      // 機背後段的白色大鼓包：衛星上網的天線罩（實機照片在 3、4 號門中間，大小照照片估）
+      const dome = new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+      dome.scale(1.45, 0.5, 0.72);
+      const dp = fusePoint(50, 0);
+      dome.translate(dp.x, dp.y - 0.1, 0);
+      piece('antennas', [mesh(merge([blade(20, true), blade(38, true)]), am), mesh(dome, mat.white())], [0, 17.5, 0], 1);
       piece('antennas', [mesh(merge([blade(15, false), blade(56, false)]), am)], [0, -2.2, 0], 1);
     }
     // 機門：8 片，比機身凸一點點，跟著兩面牆拆
-    const doorT = canvasTex(128, 224, (g, w, h) => {
+    const doorT = canvasTex(320, 560, (g, w, h) => {
       g.fillStyle = COL.gold;
       g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(60,45,20,0.7)';
-      g.lineWidth = 5;
+      const box = (d, r, c, lw) => {
+        g.strokeStyle = c;
+        g.lineWidth = lw;
+        g.beginPath();
+        g.roundRect(d, d, w - d * 2, h - d * 2, r);
+        g.stroke();
+      };
+      box(3, 40, 'rgba(60,48,26,0.75)', 4); // 門縫
+      box(15, 34, '#f2efe6', 15); // 白色框線
+      g.fillStyle = '#d8d3c4'; // 門上的小窗
       g.beginPath();
-      g.roundRect(4, 4, w - 8, h - 8, 14);
-      g.stroke();
-      g.fillStyle = '#1c2630';
-      g.beginPath();
-      g.arc(w / 2, h * 0.3, 14, 0, Math.PI * 2);
+      g.arc(w / 2, h * 0.36, 27, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = 'rgba(60,45,20,0.6)';
-      g.fillRect(w / 2 - 18, h * 0.55, 36, 8);
+      g.fillStyle = '#25303d';
+      g.beginPath();
+      g.arc(w / 2, h * 0.36, 20, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(50,42,26,0.7)'; // 把手
+      g.beginPath();
+      g.roundRect(w / 2 - 34, h * 0.5, 68, 15, 5);
+      g.fill();
     });
     const doorM = mat.gold();
     doorM.color.set('#ffffff');
@@ -825,12 +1011,22 @@ export function buildPlane() {
   }
   {
     // 機尾：往後拆；尾巴最後面是輔助動力（APU）的排氣口
-    const out = [...skGroups('tailSkin').map((g) => mesh(skinGeo(g), liveryM)), mesh(fuseGeo(T_TAIL, LEN - 0.6, 0, Math.PI * 2, {grow: -0.1, inside: true}), creamM)];
-    // 尾巴最尖端：輔助動力的排氣口（下載的模型）、白色的尾燈
-    for (const g of skGroups('tailcone')) out.push(mesh(skGeo(g), mat.chrome()));
+    const out = [...skGroups('tailSkin').map((g) => mesh(skinGeo(g), liveryM)), mesh(fuseGeo(T_TAIL, 71.4, 0, Math.PI * 2, {grow: -0.1, inside: true}), creamM)];
+    // 尾巴最尖端：輔助動力的排氣口。實機最後一截是沒上金漆的深色金屬，中間是空的
+    {
+      const T = LEN / 2 + 35.13; // 下載的機尾外殼到這裡為止
+      const r = fRz(T), c = CY + fDy(T);
+      const prof = [[r * 1.0, 0], [r * 0.93, 0.25], [r * 0.8, 0.55], [r * 0.76, 0.6], [r * 0.7, 0.58], [r * 0.72, 0.2], [r * 0.7, -0.35], [0.001, -0.36]];
+      const g = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 40);
+      g.rotateZ(Math.PI / 2); // 軸朝機尾（−x）
+      g.scale(1, fRy(T) / r, 1);
+      g.translate(xAt(T), c, 0);
+      out.push(mesh(g, new THREE.MeshStandardMaterial({color: '#4d4f53', roughness: 0.42, metalness: 0.7, side: THREE.DoubleSide})));
+      // 白色的尾燈：排氣口上面
+      const p = fusePoint(T - 0.12, 0);
+      out.push(mesh(span([p.x - 0.14, p.y - 0.03, -0.06], [p.x + 0.12, p.y + 0.07, 0.06], 0.03), mat.lamp('#ffffff', 0.04, 'nav', 3)));
+    }
     out.push(mesh(fuseGeo(SEAM_T - 0.02, SEAM_T + 0.02, 0, Math.PI * 2, {grow: 0.004}), liveryM));
-    const tipY = CY + fDy(LEN - 0.3) + fRy(LEN - 0.3) * 0.9;
-    out.push(mesh(span([xAt(LEN - 0.35), tipY - 0.02, -0.07], [xAt(LEN - 0.2), tipY + 0.1, 0.07], 0.03), mat.lamp('#ffffff', 0.04, 'nav', 3)));
     piece('tailcone', out, [-11, 2.5, 0], 1);
   }
 
@@ -865,36 +1061,21 @@ export function buildPlane() {
   };
   let logoC = new THREE.Vector3(-28, 11.7, 0);
   {
-    const finM = skGroups('fin').map((g) => mesh(skGeo(g), goldM));
+    const finLM = mat.gold();
+    finLM.color.set('#ffffff');
+    finLM.map = finTex();
+    const finUV = (geo) => planar(geo, (x) => (x - FIN.x0) / FIN.w, (x, y) => (y - FIN.y0) / FIN.h);
+    const finM = skGroups('fin').map((g) => mesh(finUV(skGeo(g)), finLM));
     const out = [...finM];
     const fv = vertsOf(finM);
-    // 尾翼兩面的白色標誌：照前緣的後掠斜斜排，一點一點投到尾翼表面上
-    const logo = finLogo();
-    const Y0 = 9.9;
-    logoC = new THREE.Vector3(leAt(fv, 'y', Y0 + 1.8) - 2.3, Y0 + 1.8, 0);
-    for (const side of [1, -1]) {
-      const lm = new THREE.MeshStandardMaterial({map: logo, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false});
-      const g = decal((a, b) => {
-        const y = Y0 + b * 3.6;
-        const le = leAt(fv, 'y', y);
-        // 左邊：圖的右邊往機尾；右邊：圖的右邊往機頭
-        const x = side < 0 ? le - 0.5 - a * 3.6 : le - 4.1 + a * 3.6;
-        const h = castOn(finM, new THREE.Vector3(x, y, side * 3), new THREE.Vector3(0, 0, -side));
-        if (!h) return [new THREE.Vector3(x, y, side * 0.2), new THREE.Vector3(0, 0, side)];
-        if (h.n.z * side < 0) h.n.negate();
-        return [h.p, h.n];
-      }, 10, 10, 0.03);
-      const o = new THREE.Mesh(g, lm);
-      o.renderOrder = 1;
-      out.push(o);
-    }
+    logoC = new THREE.Vector3(-32.2, 13, 0);
     // 尾翼頂端的白色閃光燈
     const ymax = Math.max(...fv.map((p) => p.y));
     const top = fv.filter((p) => p.y > ymax - 0.2);
     const tx = top.reduce((m, p) => m + p.x, 0) / top.length;
     out.push(mesh(span([tx - 0.15, ymax - 0.05, -0.08], [tx + 0.15, ymax + 0.09, 0.08], 0.03), mat.lamp('#ffffff', 0.04, 'strobe', 5)));
     piece('fin', out, [-5, 9, 0], 1);
-    const rm = skGroups('rudder').map((g) => mesh(skGeo(g), goldM));
+    const rm = skGroups('rudder').map((g) => mesh(finUV(skGeo(g)), finLM));
     const [A, B] = hingeOf(rm, 'y');
     const pg = pivoted(rm, A);
     surf.rudder = {grp: pg, axis: B.clone().sub(A).normalize()};
@@ -903,7 +1084,7 @@ export function buildPlane() {
   // 水平尾翼和升降舵（左右各一）
   for (const side of [1, -1]) {
     const S = side > 0 ? 'R' : 'L';
-    const sm = skGroups('stab', S).map((g) => mesh(skGeo(g), whiteM));
+    const sm = skGroups('stab', S).map((g) => mesh(skGeo(g), stabM));
     const out = [...sm];
     // 標誌燈：水平尾翼上面一顆燈，往上照著垂直尾翼的標誌
     {
@@ -924,7 +1105,7 @@ export function buildPlane() {
       out.push(spot, spot.target);
     }
     piece('stab', out, [-8, 1, side * 6], 1);
-    const em = skGroups('elevator', S).map((g) => mesh(skGeo(g), whiteM));
+    const em = skGroups('elevator', S).map((g) => mesh(skGeo(g), stabM));
     const [A, B] = hingeOf(em, 'z');
     const pg = pivoted(em, A);
     const axis = B.clone().sub(A).normalize();
@@ -943,7 +1124,10 @@ export function buildPlane() {
     const b = WT[i + 1];
     const k = Math.min(1, Math.max(0, (z - a.z) / (b.z - a.z)));
     const o = {};
-    for (const key of ['le', 'te', 'yle', 'ytop', 'ybot']) o[key] = a[key] + (b[key] - a[key]) * k;
+    for (const key of ['yle', 'ytop', 'ybot']) o[key] = a[key] + (b[key] - a[key]) * k;
+    // 前緣、後緣用整理過的輪廓：切出來的數字在引擎吊架、襟翼滑軌那幾站會量到別的零件
+    o.le = WING_LE(z);
+    o.te = WING_TE(z);
     return o;
   };
   const wingSec = (z, side) => {
@@ -985,11 +1169,40 @@ export function buildPlane() {
   };
   const fuelM = new THREE.MeshStandardMaterial({color: '#f0a43a', emissive: '#a0520a', emissiveIntensity: 0.25, roughness: 0.5, transparent: true, opacity: 0.85});
   const fuelObjs = [];
-  const sideMeshes = (part, S, kind = null, m = whiteM) => skGroups(part, S, kind).map((g) => mesh(skGeo(g), m));
+  // 引擎外殼上的導流片在模型裡和機翼、縫翼混在一起，又浮在外殼上面：先拆出來，等引擎畫好再貼回外殼
+  const strakes = {L: [], R: []};
+  const sideMeshes = (part, S, kind = null, m = wingM) =>
+    skGroups(part, S, kind).map((g) => {
+      let geo = skGeo(g);
+      if (part === 'wings' || part === 'slats') {
+        const {out, rest} = splitParts(geo, (b) => b.min.x > 8.6 && b.max.x < 9.4 && b.max.x - b.min.x < 0.6);
+        if (out.attributes.position.count) strakes[S].push(out), (geo = rest);
+      }
+      return mesh(m === wingM ? wingUV(geo) : geo, m);
+    });
   for (const side of [1, -1]) {
     const S = side > 0 ? 'R' : 'L';
     const wm = sideMeshes('wings', S);
     const main = [...wm];
+    // 降落燈：機翼根部前緣的凹洞裡，外面蓋一片透明的罩子
+    for (const w of wm)
+      for (const o of openings(w.geometry, ({box: b, c}) => c.x > 9.4 && c.x < 9.9 && b.max.x - b.min.x < 0.4)) {
+        const refl = mat.chrome();
+        refl.side = THREE.DoubleSide;
+        main.push(mesh(capOf(o, new THREE.Vector3(-0.1, 0, 0)), refl));
+        const l = mesh(new THREE.SphereGeometry(0.075, 18, 12), mat.lamp('#fff8e6', 0.04, 'landing', 5));
+        l.position.copy(o.c).add(new THREE.Vector3(-0.02, 0, 0));
+        main.push(l);
+        const cover = mesh(capOf(o, new THREE.Vector3(0.015, 0, 0)), new THREE.MeshPhysicalMaterial({color: '#cfd8de', roughness: 0.05, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false}));
+        cover.castShadow = false;
+        main.push(cover);
+      }
+    // 主起落架收進去的凹槽：機翼下面這塊本來就是開口，裡面放一片深色的頂板，才不會直接看穿
+    {
+      const bay = mesh(span([-0.9, 5.08, side * 3.1], [2.5, 5.13, side * 5.7], 0.02), mat.plastic('#4a4e54', 0.7));
+      bay.castShadow = false;
+      main.push(bay);
+    }
     // 翼尖的導航燈（左紅右綠）和白色閃光燈
     {
       const tip = WT[WT.length - 1];
@@ -1010,9 +1223,9 @@ export function buildPlane() {
       piece('slats', [pg], [3.5, 3.2, side * 7], 3);
     }
     // 襟翼滑軌罩：機翼下面像小船一樣的長條
-    piece('fairings', sideMeshes('fairings', S), [0, 1.0, side * 7], 3);
+    piece('fairings', sideMeshes('fairings', S, null, greyM), [0, 1.0, side * 7], 3);
     // 翼尖小翼：往上彎起來
-    piece('winglets', sideMeshes('winglets', S), [0, 4, side * 11], 3);
+    piece('winglets', sideMeshes('winglets', S, null, goldM), [0, 4, side * 11], 3);
     // 襟翼（內側、外側兩段）：繞著前緣往下轉，同時往後滑
     for (const k of ['in', 'out']) {
       const fm = sideMeshes('flaps', S, k);
@@ -1034,21 +1247,33 @@ export function buildPlane() {
       piece('ailerons', [pg], [-4, 3, side * 8.5], 3);
     }
     // 擾流板：襟翼前面、貼在上表面的六片薄板（照機翼真正的上表面一點一點打下來），前緣是轉軸
-    const spM = mat.plastic('#e4e5e2', 0.4);
+    const spM = mat.plastic('#cbd0d4', 0.4);
     spM.side = THREE.DoubleSide;
-    for (let i = 0; i < 6; i++) {
-      const za = 4.3 + i * 2.55;
-      const zb = za + 2.4;
+    const flapV = vertsOf(sideMeshes('flaps', S));
+    // 襟翼前緣：內側、外側兩段各是一條直線
+    const flapLE = (a, b) => {
+      const at = (z) => Math.max(...flapV.filter((p) => Math.abs(Math.abs(p.z) - z) < 0.5 && Math.abs(p.z) >= a - 0.01 && Math.abs(p.z) <= b + 0.01).map((p) => p.x));
+      const xa = at(a), xb = at(b);
+      return (z) => xa + ((xb - xa) * (z - a)) / (b - a);
+    };
+    const inn = flapLE(3.1, 10.54), outn = flapLE(10.57, 20.1);
+    for (const [za, zb] of [[4.0, 7.15], [7.25, 10.4], [10.7, 13.0], [13.1, 15.4], [15.5, 17.7], [17.8, 19.95]]) {
+      const fle = zb < 10.5 ? inn : outn;
       const NU = 6;
       const NV = 4;
       const top = [];
+      // 每一站：在擾流板前緣和它前面 1 公尺各打一條線量機翼表面，照這個斜度往後延伸，板子才會平平貼著、不會翹起來
+      const topY = (x, z) => castOn(wm, new THREE.Vector3(x, 40, side * z), new THREE.Vector3(0, -1, 0))?.p.y;
+      const prof = [za, zb].map((z) => {
+        const x0 = fle(z) + 1.08, y0 = topY(x0, z), y1 = topY(x0 + 1, z), y2 = topY(x0 + 2, z);
+        const s1 = y1 - y0, s2 = y2 - y1;
+        return {z, x0, y0, s: s1 + (s1 - s2) / 2, c: (s1 - s2) / 2};
+      });
       for (let u = 0; u < NU; u++)
         for (let v = 0; v < NV; v++) {
-          const z = za + ((zb - za) * u) / (NU - 1);
-          const w = wingAt(z);
-          const x = w.le - (0.6 + (0.12 * v) / (NV - 1)) * (w.le - w.te);
-          const h = castOn(wm, new THREE.Vector3(x, 40, side * z), new THREE.Vector3(0, -1, 0));
-          top.push(new THREE.Vector3(x, (h ? h.p.y : w.ytop) + 0.03, side * z));
+          const k = u / (NU - 1), d = (1.05 * v) / (NV - 1);
+          const [a, b] = prof.map((q) => new THREE.Vector3(q.x0 - d, q.y0 - q.s * d - q.c * d * d + 0.014, side * q.z));
+          top.push(a.lerp(b, k));
         }
       const A = top[0].clone();
       const B = top[(NU - 1) * NV].clone();
@@ -1372,28 +1597,140 @@ export function buildPlane() {
   const fans = [];
   const chromeM = mat.chrome();
   chromeM.side = THREE.DoubleSide;
-  const bladeM = new THREE.MeshStandardMaterial({color: '#a3a8ae', roughness: 0.32, metalness: 0.9, side: THREE.DoubleSide});
+  const bladeM = new THREE.MeshStandardMaterial({color: '#6c7076', roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide});
   const coreM = new THREE.MeshStandardMaterial({color: '#a9adb2', roughness: 0.38, metalness: 0.75, side: THREE.DoubleSide});
   const coreDM = new THREE.MeshStandardMaterial({color: '#6d7278', roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide});
-  const nozzleM = new THREE.MeshStandardMaterial({color: '#4b4e52', roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide});
+  const nozzleM = new THREE.MeshStandardMaterial({color: '#8b867e', roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide});
   const cowlM = mat.gold();
   cowlM.side = THREE.DoubleSide;
+  cowlM.color.set('#ffffff');
+  cowlM.map = canvasTex(1024, 512, (g, w, h) => {
+    const X = (x) => ((x - 5) / 6.2) * w;
+    g.fillStyle = COL.gold;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(40,34,20,0.8)'; // 外殼蓋子的接縫
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(X(9.7), 0); g.lineTo(X(9.7), h);
+    g.stroke();
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(X(9.7), h * 0.36); g.lineTo(X(10.8), h * 0.4);
+    g.stroke();
+    g.fillStyle = '#b3343a'; // 紅線：發動機運轉時不要站在這裡
+    g.fillRect(X(9.44), h * 0.56, 4, h * 0.26);
+  }, {flip: false});
+  const cowlPlainM = mat.gold();
+  cowlPlainM.side = THREE.DoubleSide;
+  const lipM = new THREE.MeshStandardMaterial({color: '#cfd2d5', roughness: 0.3, metalness: 0.9, side: THREE.DoubleSide});
+  const linerM = new THREE.MeshStandardMaterial({color: '#85898e', roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide});
+  const pylonM = mat.white();
+  pylonM.color.set(COL.wing);
+  pylonM.side = THREE.DoubleSide;
+  const plugM = new THREE.MeshStandardMaterial({color: '#6e6057', roughness: 0.45, metalness: 0.75, side: THREE.DoubleSide});
+  const spinnerM = new THREE.MeshStandardMaterial({color: '#ffffff', roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide, map: canvasTex(256, 256, (g, w) => {
+    g.fillStyle = '#1d1e21';
+    g.fillRect(0, 0, w, w);
+    g.strokeStyle = '#e9e4d6';
+    g.lineCap = 'round';
+    g.lineWidth = 9;
+    g.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const a = (i / 80) * Math.PI * 2 * 1.35, r = 8 + (i / 80) * 72;
+      g.lineTo(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r);
+    }
+    g.stroke();
+  })});
+  const rrM = new THREE.MeshStandardMaterial({roughness: 0.4, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(208, 336, (g, w, h) => {
+    const bd = (d, r, c) => {
+      g.fillStyle = c;
+      g.beginPath();
+      g.roundRect(d, d, w - d * 2, h - d * 2, r);
+      g.fill();
+    };
+    bd(0, 26, '#1f2126');
+    bd(5, 22, '#d9dadb');
+    bd(12, 17, '#1f2126');
+    g.fillStyle = '#d9dadb';
+    g.fillRect(12, 66, w - 24, 6);
+    g.fillRect(12, h - 72, w - 24, 6);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 42px "Helvetica Neue", Arial, sans-serif';
+    g.fillText('ROLLS', w / 2, 42, w - 40);
+    g.fillText('ROYCE', w / 2, h - 38, w - 40);
+    g.font = '400 176px "Times New Roman", Times, serif';
+    g.fillText('R', w / 2 - 20, h / 2 - 8);
+    g.lineWidth = 9;
+    g.strokeStyle = '#1f2126';
+    g.strokeText('R', w / 2 + 20, h / 2 + 14);
+    g.fillText('R', w / 2 + 20, h / 2 + 14);
+  })});
   for (const side of [1, -1]) {
     const S = side > 0 ? 'R' : 'L';
     const byKind = (part, kind, m) => skGroups(part, S, kind).map((g) => mesh(skGeo(g), m));
-    // 外殼（金色）、進氣口唇緣（鍍鉻）
-    piece('engine', [...byKind('engine', 'cowl', cowlM), ...byKind('engine', 'lip', chromeM)], [0, -1.2, side * 3], 5);
-    piece('pylon', skGroups('pylon', S).map((g) => mesh(skGeo(g), goldM)), [0, 2.5, side * 3], 5);
+    // 外殼（金色）、進氣口唇緣（沒上漆的金屬）：原模型一圈只有 32 段，補細一次，近看才是圓的
+    const cowlG = skGroups('engine', S, 'cowl').map(skGeo), lipG = skGroups('engine', S, 'lip').map(skGeo);
+    const fine = refine([...cowlG, ...lipG], {levels: 1, crease: 38});
+    const cowls = [];
+    const eng = [];
+    fine.forEach((geo, i) => {
+      if (i >= cowlG.length) return eng.push(mesh(geo, lipM));
+      // 進氣道裡面那一圈是灰色的吸音內襯，不是金色
+      const {out, rest} = splitParts(geo, (b) => b.max.y - b.min.y < 3.3 && b.max.y - b.min.y > 2 && b.max.x > 10.5);
+      eng.push(mesh(out, linerM));
+      const c = mesh(planar(rest, (x) => (x - 5) / 6.2, (x, y, z) => Math.abs(Math.atan2(z - side * ENG.z, y - 2.78)) / Math.PI), cowlM);
+      cowls.push(c);
+      eng.push(c);
+    });
+    // 導流片：從外面往引擎中心打線，貼到外殼表面上
+    root.updateMatrixWorld(true);
+    for (const g of strakes[S]) {
+      const c = g.boundingBox.getCenter(new THREE.Vector3());
+      const d = new THREE.Vector3(0, 2.78 - c.y, side * ENG.z - c.z).normalize();
+      const h = castOn(cowls, c.clone().addScaledVector(d, -3), d);
+      if (h) {
+        const v = h.p.clone().sub(c).addScaledVector(d, -0.07);
+        g.translate(v.x, v.y, v.z);
+        eng.push(mesh(g, cowlPlainM));
+      }
+    }
+    // 勞斯萊斯的廠徽：外殼兩側，照實機照片的位置和大小
+    for (const s2 of [1, -1]) {
+      const g = decal((a, b) => {
+        const x = 9.27 + (s2 > 0 ? 1 : -1) * (a - 0.5) * 0.42, y = 2.9 + (b - 0.5) * 0.68, z = side * ENG.z;
+        const h = castOn(cowls, new THREE.Vector3(x, y, z + s2 * 4), new THREE.Vector3(0, 0, -s2));
+        return h ? [h.p, new THREE.Vector3(0, 0, s2)] : [new THREE.Vector3(x, y, z + s2 * 2), new THREE.Vector3(0, 0, s2)];
+      }, 5, 8, 0.012);
+      const o = new THREE.Mesh(g, rrM);
+      o.renderOrder = 1;
+      eng.push(o);
+    }
+    piece('engine', eng, [0, -1.2, side * 3], 5);
+    {
+      // 吊架：淺灰色；最前面原本是空的，蓋起來
+      const py = skGroups('pylon', S).map((g) => mesh(skGeo(g), pylonM));
+      for (const m of [...py]) for (const o of openings(m.geometry)) py.push(mesh(capOf(o, new THREE.Vector3(0.16, 0, 0)), pylonM));
+      piece('pylon', py, [0, 2.5, side * 3], 5);
+    }
+    // 整流錐：黑色，上面一圈白色的螺旋（轉起來才看得到風扇在轉），從正前方投影上去
+    const spinner = byKind('fan', 'spinner', spinnerM);
+    for (const m of spinner) planar(m.geometry, (x, y, z) => (z - side * ENG.z) / 0.9 + 0.5, (x, y) => (y - ENG.y) / 0.9 + 0.5);
     // 風扇：22 片彎彎的葉片＋整流錐，整組繞引擎的軸轉
-    const spin = pivoted([...byKind('fan', 'blade', bladeM), ...byKind('fan', 'spinner', chromeM)], new THREE.Vector3(ENG.x, ENG.y, side * ENG.z));
+    const spin = pivoted([...byKind('fan', 'blade', bladeM), ...spinner], new THREE.Vector3(ENG.x, ENG.y, side * ENG.z));
     fans.push(spin);
     piece('fan', [spin], [8, -1.2, side * 3], 5);
     // 核心：壓縮機、燃燒室、渦輪、排氣口
-    piece('core', [...byKind('core', 'core', coreM), ...byKind('core', 'core_d', coreDM), ...byKind('core', 'nozzle', nozzleM), ...byKind('core', 'plug', chromeM)], [-8, -1.2, side * 3], 5);
+    piece('core', [...byKind('core', 'core', coreM), ...byKind('core', 'core_d', coreDM), ...byKind('core', 'nozzle', nozzleM), ...byKind('core', 'plug', plugM)], [-8, -1.2, side * 3], 5);
   }
   {
     // 輔助動力（APU）：尾巴裡的小引擎
-    const g = [cylX(0.5, 2.0, xAt(70.6), CY + 1.55, 0, 20), cylX(0.3, 1.1, xAt(72.2), CY + 1.8, 0, 16)];
+    // 位置照機尾的外形放，整個藏在尾錐裡面；排氣管通到最後面的排氣口
+    const at = (t) => [xAt(t), CY + fDy(t), 0];
+    const g = [rod(at(67.6), at(69.2), 0.4, 28), rod(at(69.2), at(70.0), 0.3, 24), rod(at(70.0), at(71.9), 0.19, 20)];
+    for (const t of [67.7, 68.1, 68.9, 69.3, 69.9]) g.push(rod(at(t), at(t + 0.06), t < 69 ? 0.44 : 0.34, 28));
+    const q = at(68.4);
+    g.push(span([q[0] - 0.35, q[1] + 0.3, -0.22], [q[0] + 0.35, q[1] + 0.62, 0.22], 0.05), span([q[0] - 0.5, q[1] - 0.56, -0.2], [q[0] + 0.1, q[1] - 0.3, 0.2], 0.05));
     piece('apu', [mesh(merge(g), mat.plastic('#8f949a', 0.35))], [-6, 2, 0], 5);
   }
 
