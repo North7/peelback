@@ -12,7 +12,7 @@
 - No.02 飛機：星宇航空 A350-1000「空山金」→ `plane/`
 - No.03 汽車：特斯拉 Model Y → `car/`
 - No.04 火車：台灣高鐵 700T → `train/`
-- No.05 動物：皇帝企鵝 → `penguin/`（沒有燈光，專屬按鈕是「游泳」和「寶寶」；晚上有極光）
+- No.05 動物：企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）→ `penguin/`（沒有燈光，專屬按鈕是「游泳」「寶寶」「比身高」；皇帝和阿德利晚上有極光）
 
 加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（分類還沒有車時不會顯示）。
 
@@ -73,7 +73,9 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 
 尺寸、引擎、車隊數量：zh.wikiversity.org「臺北客運」使用車種（固亞 108 台、弘鉅 79 台，累計登記）。
 車高、車內零件位置是估計或照一般後置引擎低地板公車簡化的。
-企鵝的數字和來源寫在 `penguin/data.js` 最上面（2026-12-22 逐條查證）。
+企鵝的數字和來源寫在 `penguin/data.js` 最上面（2026-12-22 逐條查證）。另外五種的數字、來源、不一樣的介紹在 `penguin/kinds.js`。
+
+五種企鵝和皇帝共用骨頭、內臟、羽片位置：身材比例在 `penguin/species.js`（網頁裡照比例變形），花紋、嘴型、腳色在 `tools/penguin_tones.py`，改了之後各跑一次 `Blender -b --python-exit-code 1 -P tools/penguin_species.py -- penguin/sk king`（king／gentoo／adelie／african／little，約 30 秒）輸出 `penguin/sk/<種類>/`；選到哪一種才下載哪一種。腳下的地和巢在 `penguin/scene.js`。如果重跑了 `penguin_export.py`，五種都要重跑（羽片順序要對得上）。
 
 ## 注音
 

@@ -9,6 +9,7 @@ import openvdb as vdb
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
+HERE = globals().get('HERE') or os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(argv[0]); 
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -192,6 +193,8 @@ def tone(x, z):
 def paint(TW, TH):
     v = (np.arange(TH) + .5) / TH; th = ((np.arange(TW) + .5) / TW - .5) * 2 * math.pi
     vv, tt = np.meshgrid(v, th, indexing='ij'); P = surf(vv, tt); c, w, _ = tone(P[..., 0], P[..., 2]); return c * (.62 + .36 * w[..., None])  # 羽毛底下的影子
+SPECIES = globals().get('SPECIES')  # 其他種類的企鵝（tools/penguin_species.py）：花紋、嘴巴、腳色換掉，做到腳就停
+if SPECIES: exec(compile(open(os.path.join(HERE, 'penguin_tones.py')).read(), 'penguin_tones.py', 'exec')); tone = lambda x, z: (lambda c, w, b: (c, w, b))(*tone_sp(np.stack([x, np.full_like(x, .05), z], -1)))
 IM_BODY = image('body_col', paint(1024, 1024))
 M_FEATHER = mat('feather', rough=.85, img=IM_BODY)
 M_INNER = mat('feather_in', '#d8d3c6', .95)
@@ -299,15 +302,15 @@ shell('back', V_NECK, 1, th_split, lambda v: 2 * PI - th_split(v), D1, 0, M_FEAT
 EYE = np.array([H(466, 138)[0], 0, H(466, 138)[1]])
 def eye_far(P, r=.0088): return np.hypot((P[:, 0] - EYE[0]) / 1.12, (P[:, 2] - EYE[2]) / .92) > r
 V, F, vv_, T_ = body_mesh(.035, V_NECK); P, N, (T,) = scatter(V, F, .0017, [T_]); m = eye_far(P, .0080); P, N, T = P[m], N[m], T[m]
-c, w, _ = tone(P[:, 0], P[:, 2]); g = ss(.045, .16, np.interp(P[:, 0], [-.06, .19], [.25, 0]))  # 越靠近嘴越短
+c, w, _ = tone(P[:, 0], P[:, 2]) if not SPECIES else tone_sp(P); g = ss(.045, .16, np.interp(P[:, 0], [-.06, .19], [.25, 0]))  # 越靠近嘴越短
 for nm, m, mt in (('fur_head', w < .5, M_VELVET), ('fur_nape', w >= .5, M_SATIN)): plume(nm, P[m], N[m], T[m], c[m], None, .0040 + .0050 * g[m], .0011 + .0007 * g[m], .0007 + .0006 * g[m], 7, .00015, mt, 1, 'head', (.06, 0, .22), lay=True)
-V, F, vv_, T_ = body_mesh(V_NECK - .004, .995); P, N, (T, v_) = scatter(V, F, .0040, [T_, vv_]); c, w, band = tone(P[:, 0], P[:, 2])
+V, F, vv_, T_ = body_mesh(V_NECK - .004, .995); P, N, (T, v_) = scatter(V, F, .0040, [T_, vv_]); c, w, band = tone(P[:, 0], P[:, 2]) if not SPECIES else tone_sp(P)
 fr = P[:, 0] > xb(P[:, 2]); up = 1 - ss(.70, .86, P[:, 2])
 for nm, part, ex, m, tk in (('fur_back', 'back', (-.38, 0, 0), ~fr, .92),):
     pal = w[m] > .5; low = 1 - ss(.10, .22, P[m, 2])
     tk = None if tk is None else np.where(pal, 0, tk * (1 - .92 * band[m])) * (.8 + .3 * swirl(P[m], 40))
-    plume(nm, P[m] - N[m] * .0009, N[m], T[m], c[m], srgb('#858f99'), .0082 + .0036 * up[m], .0021 + .0005 * up[m], .0013 + .0007 * up[m], 11, .00021, M_FIB, 1, part, ex, tipk=tk)
-P, N, (T,) = scatter(V, F, .0031, [T_], keep=lambda q: q[:, 0] > xb(q[:, 2]) - .001); m = P[:, 0] > xb(P[:, 2]); P, N, T = P[m], N[m], T[m]; c, w, _ = tone(P[:, 0], P[:, 2]); low = 1 - ss(.11, .24, P[:, 2]); nk = ss(.74, .86, P[:, 2])
+    plume(nm, P[m] - N[m] * .0009, N[m], T[m], c[m], srgb(TIP if SPECIES else '#858f99'), .0082 + .0036 * up[m], .0021 + .0005 * up[m], .0013 + .0007 * up[m], 11, .00021, M_FIB, 1, part, ex, tipk=tk)
+P, N, (T,) = scatter(V, F, .0031, [T_], keep=lambda q: q[:, 0] > xb(q[:, 2]) - .001); m = P[:, 0] > xb(P[:, 2]); P, N, T = P[m], N[m], T[m]; c, w, _ = tone(P[:, 0], P[:, 2]) if not SPECIES else tone_sp(P); low = 1 - ss(.11, .24, P[:, 2]); nk = ss(.74, .86, P[:, 2])
 plume('fur_belly', P, N, T, c, None, .0105 + .004 * low - .0022 * nk, .0021 - .0004 * nk, .0016 + .0005 * low - .0004 * nk, 13, .00017, M_SATIN, 1, 'belly', (.38, 0, 0), wild=.16, calm=.45, lay=True)
 # 腿上白色的羽毛褲子
 M_WHITE = mat('white_feather', '#efece2', .85)
@@ -346,17 +349,24 @@ def beak_loft(top, bot, w, n=70, k=24):
     C = (T + B) / 2; h = (T - B) / 2; co, si = np.cos(th), np.sin(th)
     V = np.stack([C[:, None, 0] + co * h[:, None, 0], W[:, None] * np.sign(si) * abs(si) ** .85, C[:, None, 1] + co * h[:, None, 1]], -1).reshape(-1, 3)
     return V, gridF(n, k, True) + [tuple(range(k)), tuple(range((n - 1) * k, n * k))]
-V, F = beak_loft([(425, 126), (398, 137), (370, 152), (340, 164), (315, 179), (301, 195)], [(432, 163), (400, 164), (365, 171), (335, 181), (314, 190), (302, 197)], [.026, .0172, .0125, .009, .006, .0015])
-BK1 = (V, F); obj('beak_up', V, F, M_BEAK, 1, 'beak', (.24, 0, .20))
-V, F = beak_loft([(432, 160), (400, 160), (365, 167), (335, 177), (316, 187), (305, 194)], [(432, 188), (402, 183), (370, 184), (340, 190), (318, 195), (308, 197)], [.025, .0162, .0115, .008, .005, .0015])
-obj('beak_low', V, F, M_BEAK, 1, 'beak', (.24, 0, .20))
-BK2 = (V, F)
+if SPECIES:
+    def beak_mat(m):  # 顏色照每一點，再乘一點角質的細紋
+        nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); l = b.inputs['Base Color'].links[0]; src = l.from_socket; v = nt.nodes.new('ShaderNodeVertexColor'); v.layer_name = 'Col'; mx = nt.nodes.new('ShaderNodeVectorMath'); mx.operation = 'MULTIPLY'; nt.links.new(src, mx.inputs[0]); nt.links.new(v.outputs['Color'], mx.inputs[1]); nt.links.new(mx.outputs[0], b.inputs['Base Color'])
+    M_BEAK.name = 'beak_x'; M_PLATE.name = 'plate_x'
+    M_BEAK = skin(mat('beak', '#1a1a1e', .4), 260, .0007, ('#d8d8d8', '#ffffff'), (.28, .60), (.22, 1, 1)); beak_mat(M_BEAK)
+    BK1 = beak_loft(*BEAK[:3]); BK2 = beak_loft(*BEAK[3:]); obj('beak_up', *BK1, M_BEAK, 1, 'beak', (.24, 0, .20), col=beak_col(BK1[0])); obj('beak_low', *BK2, M_BEAK, 1, 'beak', (.24, 0, .20), col=beak_col(BK2[0]))
+else:
+    V, F = beak_loft([(425, 126), (398, 137), (370, 152), (340, 164), (315, 179), (301, 195)], [(432, 163), (400, 164), (365, 171), (335, 181), (314, 190), (302, 197)], [.026, .0172, .0125, .009, .006, .0015])
+    BK1 = (V, F); obj('beak_up', V, F, M_BEAK, 1, 'beak', (.24, 0, .20))
+    V, F = beak_loft([(432, 160), (400, 160), (365, 167), (335, 177), (316, 187), (305, 194)], [(432, 188), (402, 183), (370, 184), (340, 190), (318, 195), (308, 197)], [.025, .0162, .0115, .008, .005, .0015])
+    obj('beak_low', V, F, M_BEAK, 1, 'beak', (.24, 0, .20))
+    BK2 = (V, F)
 for (V_, F_), ry, up_ in ((BK1, 404, .35), (BK2, 392, .0)):
     P, N, _ = scatter(V_, F_, .0016, keep=lambda q: (q[:, 0] < H(ry, 0)[0]) & (q[:, 0] > H(431, 0)[0])); m = P[:, 0] < H(ry, 0)[0] - .013 * np.abs(rng.random(len(P)) ** 2) - .10 * np.abs(P[:, 1]); P, N = P[m], N[m]
     ax_ = np.array([P[:, 0].mean(), 0, P[:, 2].mean()]); N = np.where((((P - ax_) * N)[:, 1:].sum(1) < 0)[:, None], -N, N); T = np.tile([-1., 0, up_], (len(P), 1)) + np.array([0, .3, 0]) * np.sign(P[:, 1:2])
     plume('fur_bill', P, N, T, np.tile(srgb('#121112'), (len(P), 1)), None, .0046, .0011, .0006, 7, .00015, M_VELVET, 1, 'head', (.06, 0, .22), lay=True)
-V, F = beak_loft([(446, 156), (425, 157), (395, 160), (365, 168), (348, 177)], [(446, 161), (425, 170), (395, 176), (365, 180), (348, 180)], [.0366, .0292, .0168, .0126, .0085])
-obj('beak_plate', V, F, M_PLATE, 1, 'beak', (.24, 0, .20))
+if not SPECIES or PLATE: V, F = beak_loft(*PLATE) if SPECIES else beak_loft([(446, 156), (425, 157), (395, 160), (365, 168), (348, 177)], [(446, 161), (425, 170), (395, 176), (365, 180), (348, 180)], [.0366, .0292, .0168, .0126, .0085])
+if not SPECIES or PLATE: obj('beak_plate', V, F, M_PLATE if not SPECIES else skin(mat('beak_plate', '#f0803c', .4), 160, .0004, ('#ee7a3a', '#f79a55'), (.30, .55), (.3, 1, 1)), 1, 'beak', (.24, 0, .20))
 
 # 眼睛
 ex, ez = H(466, 138)
@@ -404,7 +414,7 @@ P, N, _ = scatter(V, F, .0026); T = np.stack([np.full(len(P), -.62), P[:, 1] * 5
 plume('fur_tail', P - N * .0003, N, T, np.tile(srgb('#1a1b1e'), (len(P), 1)), srgb('#5d6166'), .010, .0011, .0006, 6, .00016, M_FIB, 1, 'tail', (-.52, 0, -.03), tipk=.35, wild=.05, lay=True)
 
 # 腳：黑色、有鱗片，三根趾頭加蹼、大爪子
-M_FOOT = skin(mat('foot', rough=.6), 400, .0008, ('#1a1513', '#3b312b'), (.40, .68), kind='cell'); M_CLAW = skin(mat('claw', '#0e0e10', .35), 300, .0005, ('#0c0b0c', '#2a2422'), (.25, .55), (.2, 1, 1))
+M_FOOT = skin(mat('foot', rough=.6), 400, .0008, FOOT if SPECIES else ('#1a1513', '#3b312b'), (.40, .68), kind='cell'); M_CLAW = skin(mat('claw', '#0e0e10', .35), 300, .0005, CLAW if SPECIES else ('#0c0b0c', '#2a2422'), (.25, .55), (.2, 1, 1))
 TOES = [((-.005, .068, .030), (.062, .100, .017), (.098, .112, .012)), ((-.005, .066, .030), (.074, .070, .019), (.124, .071, .013)), ((-.005, .062, .030), (.062, .040, .017), (.100, .030, .012))]
 def foot(P):
     ds = [cone(P, (-.022, .066, .072), (-.004, .067, .034), .019, .022), cone(P, (-.020, .066, .020), (.0, .067, .026), .013, .020)]
@@ -423,6 +433,8 @@ for a, b, c in TOES:
     c = np.array(c); d = c - np.array(b); d[2] = 0; d /= np.linalg.norm(d)
     parts.append(sweep([c + [0, 0, .001], c + d * .016 + [0, 0, .004], c + d * .028 + [0, 0, -.001], c + d * .036 + [0, 0, -.009]], [.0080, .0068, .0045, .0008], [.0068, .0056, .0036, .0007], up=(0, 0, 1), n=24, k=14))
 V, F = join(parts); obj('claws', V, F, M_CLAW, 1, 'feet', (.06, .05, -.14), mirror=True)
+
+if SPECIES: raise StopIteration  # 骨頭、內臟、絨毛和皇帝企鵝共用
 
 # ---------- 第 2 層：保暖（絨毛、脂肪）----------
 H2 = PI / 2

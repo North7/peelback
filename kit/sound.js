@@ -79,6 +79,19 @@ export function createSound() {
       tone(659, t, 0.9, {vol: 0.22});
       tone(523, t + 0.45, 1.1, {vol: 0.22});
     },
+    /** 黑腳企鵝的叫聲，像驢子：吸氣的「咿」和吐氣的「啊」來回三次，最後拉長 */
+    bray() {
+      if (!ok()) return;
+      let t = ctx.currentTime + 0.02;
+      for (const [i, d] of [0.34, 0.36, 0.95].entries()) {
+        tone(520 + i * 20, t, 0.17, {type: 'sawtooth', vol: 0.05, to: 640});
+        noise(t, 0.17, {f0: 1500, f1: 2300, vol: 0.05, q: 1.5});
+        tone(250, t + 0.2, d, {type: 'sawtooth', vol: 0.15, to: 165});
+        tone(377, t + 0.2, d, {type: 'square', vol: 0.035, to: 250});
+        noise(t + 0.2, d, {f0: 900, f1: 500, vol: 0.05, q: 1.2});
+        t += 0.26 + d;
+      }
+    },
     whoosh(out) {
       if (!ok()) return;
       noise(ctx.currentTime, 0.5, out ? {f0: 500, f1: 2500, vol: 0.12} : {f0: 2500, f1: 500, vol: 0.12});

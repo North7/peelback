@@ -142,7 +142,7 @@ ${both(['CC BY-NC 的模型只能用在非商業的地方。', 'Models under CC 
 <h2>飛機塗裝 <span lang="en">Airplane livery</span></h2>
 ${both(['「空山金」是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。', 'Airsorayama Gold was designed by artist Hajime Sorayama with STARLUX; it is redrawn here from photos.'])}
 <h2>自己做的 <span lang="en">Made for this site</span></h2>
-${both(['公車的外殼和座椅、皇帝企鵝、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the emperor penguin, the sounds and all other generated parts are by Aron.'])}
+${both(['公車的外殼和座椅、六種企鵝、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the six penguins, the sounds and all other generated parts are by Aron.'])}
 <h2>程式庫 <span lang="en">Software</span></h2>
 <p>three.js</p><pre>${mit}</pre>
 <p>fflate</p><pre>${fflate.replace(/</g, '&lt;')}</pre>

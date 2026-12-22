@@ -35,7 +35,7 @@ const CATALOG = [
   {id: 'plane', cat: 'plane', no: '02', brand: ['星宇航空', 'STARLUX'], name: ['A350-1000', 'A350-1000'], img: IMG_PLANE},
   {id: 'car', cat: 'car', no: '03', brand: ['特斯拉', 'Tesla'], name: ['Model Y', 'Model Y'], img: IMG_CAR},
   {id: 'train', cat: 'train', no: '04', brand: ['台灣高鐵', 'Taiwan High Speed Rail'], name: ['700T', '700T'], img: IMG_TRAIN},
-  {id: 'penguin', cat: 'animal', no: '05', brand: ['南極', 'Antarctica'], name: ['皇帝企鵝', 'Emperor penguin'], img: IMG_PENGUIN, unit: ['個部位', 'body parts']},
+  {id: 'penguin', cat: 'animal', no: '05', brand: ['六種', 'Six kinds'], name: ['企鵝', 'Penguins'], img: IMG_PENGUIN, unit: ['個部位', 'body parts']},
 ].map((x) => ({...x, icon: CATS.find((c) => c.id === x.cat).icon, layers: VEHICLES[x.id].LAYERS.length, parts: nParts(VEHICLES[x.id])}));
 // 還沒有任何一台的分類先不顯示（火車、船做好再打開）
 const SHOWN_CATS = CATS.filter((c) => c.id === 'all' || CATALOG.some((x) => x.cat === c.id));

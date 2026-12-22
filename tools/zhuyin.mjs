@@ -26,6 +26,16 @@ customPinyin({
   站得直直的: 'zhàn de zhí zhí de',
   撑得住: 'chēng de zhù',
   只跳: 'zhǐ tiào',
+  // 六種企鵝
+  只输: 'zhǐ shū',
+  只潜: 'zhǐ qián',
+  长大一点: 'zhǎng dà yī diǎn',
+  长大才: 'zhǎng dà cái',
+  长得像: 'zhǎng de xiàng',
+  吃得饱: 'chī de bǎo',
+  发箍: 'fǎ gū',
+  驴子: 'lǘ zi',
+  虾子: 'xiā zi',
   心脏: 'xīn zàng',
   // 剝：教育部國語辭典簡編本只有ㄅㄛ（「剝剝看」「剝開」都是ㄅㄛ），pinyin-pro 預設是大陸口語的 bāo
   剥: 'bō',

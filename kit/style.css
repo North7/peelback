@@ -970,3 +970,47 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
 .title .facts { max-height: calc(100dvh - 130px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 @media (max-width: 1240px) { .title .facts { max-height: calc(100dvh - 220px); } }
 @media (max-width: 620px) { .title .facts { max-height: calc(100dvh - 270px); } }
+
+/* ---- 企鵝：六種切換（手機可以左右滑）、比身高、誰潛最深 ---- */
+.kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -6px -10px -30px; padding: 8px 10px 38px; pointer-events: none; max-width: calc(100vw - 2 * var(--gut) + 20px); overscroll-behavior-x: contain; }
+.kinds::-webkit-scrollbar { display: none; }
+.kinds .variant { flex: none; pointer-events: auto; }
+.kinds .variant button { padding: 0 13px; }
+.kinds .variant button.busy { animation: busy 0.9s ease-in-out infinite; }
+@keyframes busy { 50% { opacity: 0.45; } }
+.tall .stack, .tall .hint, .tall .labels { opacity: 0; pointer-events: none; }
+.tallnames { position: absolute; inset: 0; pointer-events: none; }
+.tallnames > * { position: absolute; left: 0; top: 0; }
+.tallnames button { width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: auto; color: var(--ink); }
+.tallnames button.in { opacity: 1; }
+.tallnames > button > b, .tallnames > button > span { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; }
+.tallnames > button > b { top: 0; padding: 8px 8px 24px; font: 700 17px/1.4 var(--f-zh); }
+.tallnames > button > span { top: 32px; font: 500 13px/1.5 var(--f-zh); color: var(--muted); }
+.tallnames > [data-h] { font: 500 12px/1 var(--f-zh); color: var(--muted); white-space: nowrap; }
+.tallnames > [data-h] { margin: -18px 0 0 -58px; }
+.tallnames u { text-decoration: none; }
+.deepbar { container-type: size; position: absolute; left: calc(var(--gut) + 8px); top: 330px; bottom: 150px; width: 120px; color: #fff; pointer-events: none; text-shadow: 0 1px 6px rgb(0 30 50 / 0.5); animation: rise 0.5s var(--spring); }
+.deepbar .rail { position: absolute; left: 5px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.4); }
+.deepbar .now { position: absolute; left: -1px; top: calc(var(--now, 0) * 100%); width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #fff; z-index: 1; }
+.deepbar > [data-k] { position: absolute; left: 0; height: 0; white-space: nowrap; opacity: 0.75; }
+.deepbar > [data-k]::before { content: ''; position: absolute; left: 3px; top: -1px; width: 12px; height: 2px; background: #fff; }
+.deepbar > [data-k] > em, .deepbar > [data-k] > b { position: relative; }
+.deepbar > [data-k] { font: 600 13px/18px var(--f-zh); padding-left: 24px; }
+.deepbar > [data-k] > * { top: calc(-9px + var(--dy) * 1cqh); }
+.deepbar > [data-k] > em { font: 600 13px/18px var(--f-sans); font-style: normal; margin-right: 6px; }
+.deepbar > [data-k].on { opacity: 1; font-size: 16px; }
+@media (max-width: 620px) {
+  .kinds { -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent); padding-right: 26px; }
+  .kinds .variant button { padding: 0 11px; }
+  .tallnames > button > b { font-size: 13px; padding: 6px 4px 22px; }
+  .tallnames > button > span { top: 25px; font-size: 11px; }
+  .tallnames u { display: none; }
+  .tallnames > [data-h] { font-size: 10px; margin: -14px 0 0 -20px; }
+  .tallnames > button:nth-child(even) > b { padding-top: 40px; }
+  .tallnames > button:nth-child(even) > span { top: 59px; }
+  .deepbar { top: 270px; bottom: 300px; }
+  .deepbar > [data-k]:not(.on) > b { display: none; }
+}
+.deep .title .variant { --ink: #1d1c1a; }
+[data-theme="dark"] .deep .title .variant { --ink: #fff; }
+.facts:not([hidden]) ~ #extraTop .kinds { display: none; } /* 說明打開時先收起來，不然會被擠到最下面 */

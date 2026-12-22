@@ -8,6 +8,8 @@
 //   只有「企鵝類」或「鳥類」證據的（眼睛、手肘、膝蓋、鹽腺、鉤狀突、叉骨），句子裡就寫企鵝或鳥，不寫皇帝企鵝獨有
 // 骨頭位置照博物館骨架照片目測，內臟位置照一般鳥類簡化。
 
+import {kindText} from './kinds.js';
+
 export const SPEC = {
   height: 1.05, kid: 1.15, depth: 564, tower101: 508, dive: 32.2, eggDays: 65, fastDays: 115,
 };
@@ -123,7 +125,7 @@ export const PARTS = {
     say: '腎臟把血洗乾淨，不要的東西就排出去。',
     fact: '左邊一個、右邊一個。海水很鹹，還要靠眼睛上面的鹽腺一起幫忙排鹽。'},
 };
-export const partText = (id) => PARTS[id];
+export const partText = (id, kind) => kindText(PARTS[id], id, kind); // 其他五種不一樣的說明在 kinds.js
 
 // ---------- English ----------
 const EN = {

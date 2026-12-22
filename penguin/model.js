@@ -9,7 +9,8 @@ import T_FEATHER_N from './sk/tex/feather_n.jpg';
 import T_SKIN from './sk/tex/skin.jpg';
 import T_SKIN_N from './sk/tex/skin_n.jpg';
 import T_CARD from './sk/tex/card.png';
-import {loadBins} from '../kit/load.js';
+import {loadBin, loadBins} from '../kit/load.js';
+import {FILES, makeWarp} from './species.js';
 let BIN = null;
 export async function preload(onp) {
   [BIN] = await loadBins([SK_ZIP], onp);
@@ -18,19 +19,19 @@ export const SCALE = 4;
 const PIVOT = {wings: [0, 0.79, -0.118], wingBones: [0, 0.79, -0.118], feet: [-0.012, 0.062, -0.067]}; // 肩膀、腳踝（模型檔裡的那一邊，z 是負的；鏡射的另一邊 z 相反）
 const NO_BEND = ['wings', 'wingBones', 'feet', 'tail', 'chick']; // 脖子彎的時候不用跟著彎形狀的（翅膀是整支跟著肩膀移）
 
-const arr = (T, off, n) => new T(BIN.buffer, BIN.byteOffset + off, n);
-function dequant(g, n) {
-  const q = arr(Uint16Array, g.pos, n * 3);
+const arr = (T, off, n, B = BIN) => new T(B.buffer, B.byteOffset + off, n);
+function dequant(g, n, B) {
+  const q = arr(Uint16Array, g.pos, n * 3, B);
   const p = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) p[i] = g.q[i % 3] + q[i] * g.q[3 + (i % 3)];
   return p;
 }
-function geoOf(g, flip) {
-  const pos = dequant(g, g.nv);
-  const n8 = arr(Int8Array, g.nor, g.nv * 3);
+function geoOf(g, flip, B = BIN) {
+  const pos = dequant(g, g.nv, B);
+  const n8 = arr(Int8Array, g.nor, g.nv * 3, B);
   const nor = new Float32Array(g.nv * 3);
   for (let i = 0; i < nor.length; i++) nor[i] = n8[i] / 127;
-  const src = g.idx16 !== undefined ? arr(Uint16Array, g.idx16, g.ni) : arr(Uint32Array, g.idx, g.ni);
+  const src = g.idx16 !== undefined ? arr(Uint16Array, g.idx16, g.ni, B) : arr(Uint32Array, g.idx, g.ni, B);
   const idx = src.slice();
   if (flip) {
     for (let i = 2; i < pos.length; i += 3) (pos[i] = -pos[i]), (nor[i] = -nor[i]);
@@ -39,13 +40,14 @@ function geoOf(g, flip) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  if (g.uv !== undefined) geo.setAttribute('uv', new THREE.BufferAttribute(arr(Float32Array, g.uv, g.nv * 2).slice(), 2));
+  if (g.uv !== undefined) geo.setAttribute('uv', new THREE.BufferAttribute(arr(Float32Array, g.uv, g.nv * 2, B).slice(), 2));
   if (g.col !== undefined) {
-    const c = arr(Uint8Array, g.col, g.nv * 3);
+    const c = arr(Uint8Array, g.col, g.nv * 3, B);
     const f = new Float32Array(g.nv * 3);
     for (let i = 0; i < f.length; i++) f[i] = toLin(c[i] / 255);
     geo.setAttribute('color', new THREE.BufferAttribute(f, 3));
   }
+  else if (B !== BIN) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.nv * 3).fill(1), 3)); // 顏色都在貼圖裡
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   return geo;
 }
@@ -126,6 +128,7 @@ export function buildPenguin() {
     };
     m.customProgramCacheKey = () => 'soft' + detail + moves;
   };
+  const all = []; // 換種類時要改形狀的：原來的形狀第一次換的時候記下來
   const bend = {outer: [], inner: []};
   const wing = {skin: [], bone: []};
 
@@ -157,6 +160,7 @@ export function buildPenguin() {
       const s = slotOf(g.part, side, [g.ex[0], g.ex[1], g.ex[2] * (side || 1)]);
       s.meshes.push(m);
       s.hold.add(m);
+      all.push({m, part: g.part, mat: g.mat, side, gi: META.groups.indexOf(g)});
       if (g.part === 'wings') wing.skin.push({m, f: -(side || 1)});
       if (g.part === 'wingBones') wing.bone.push({m, f: -(side || 1)});
       if (['head', 'beak', 'eyes', 'belly', 'back'].includes(g.part)) bend.outer.push({m});
@@ -226,6 +230,7 @@ export function buildPenguin() {
         s.meshes.push(im);
         s.hold.add(im);
         feathers.push({im, grow, part: g.part});
+        all.push({m: im, inst: true, part: g.part, side, ids, card: META.cards.indexOf(g), dark: kind === 1});
         if (g.part === 'wings') wing.skin.push({m: im, inst: true, f: -f});
         if (['head', 'belly', 'back'].includes(g.part)) bend.outer.push({m: im, inst: true});
         else if (g.part === 'down') bend.inner.push({m: im, inst: true});
@@ -245,8 +250,9 @@ export function buildPenguin() {
   }
 
   // ---- 脖子：從肩膀下面 0.48 公尺就慢慢開始彎（彎太急後頸會凹進去），到頭的下緣為止，頭整個跟著轉。正的抬頭（游泳時往前看），負的低頭（看寶寶） ----
-  const Y0 = 0.48, Y1 = 0.915, YH = 0.70, N = 64;
-  const cx = (y) => 0.015 + (y - Y0) * 0.02; // 彎的時候長度不變的那條線：偏後面一點，後頸才不會擠在一起
+  let Y0 = 0.48, Y1 = 0.915, YH = 0.70, CX = 0.015, CS = 0.02;
+  const N = 64;
+  const cx = (y) => CX + (y - Y0) * CS; // 彎的時候長度不變的那條線：偏後面一點，後頸才不會擠在一起
   const pathX = new Float32Array(N + 1), pathY = new Float32Array(N + 1);
   const sm = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));
   /** 高度比例 k 的地方彎了幾成：大部分由身體上段慢慢彎，剩下的由頭和脖子交接的地方轉 */
@@ -258,7 +264,7 @@ export function buildPenguin() {
     const dy = (Y1 - Y0) / N;
     for (let i = 0; i < N; i++) {
       const a = A * share((i + 0.5) / N);
-      pathX[i + 1] = pathX[i] + 0.02 * dy - Math.sin(a) * dy;
+      pathX[i + 1] = pathX[i] + CS * dy - Math.sin(a) * dy;
       pathY[i + 1] = pathY[i] + Math.cos(a) * dy;
     }
   };
@@ -320,8 +326,7 @@ export function buildPenguin() {
     // 肩膀跟著身體上段移一點，翅膀才不會脫開
     for (const id of ['wings', 'wingBones'])
       for (const w of pivots[id]) {
-        const [x, y] = PIVOT[id];
-        bendPt(x, y);
+        bendPt(WX, WY);
         w.g.position.x = out[0];
         w.g.position.y = out[1];
       }
@@ -331,11 +336,13 @@ export function buildPenguin() {
     }
   };
   // ---- 翅膀：從肩膀到翼尖切成很多小段，每段各自轉一點，整支才會彎、會扭（只算 z 是正的那一邊，f＝1；另一邊鏡射） ----
-  const WN = 72, WY1 = 0.28, [WX, WY] = PIVOT.wings, WZ = -PIVOT.wings[2];
+  const WN = 72;
+  let WY1 = 0.28, [WX, WY] = PIVOT.wings, WZ = -PIVOT.wings[2];
   const stOf = (y) => Math.min(WN, Math.max(0, ((WY - y) / (WY - WY1)) * WN));
   // 翅膀的中線：每一段取前後緣、內外面的中間
-  const mid = [];
-  {
+  const mid = [], slope = [];
+  const findMid = () => {
+    mid.length = slope.length = 0;
     const a = wing.skin.find((w) => !w.inst && w.f === 1).m.geometry.attributes.position.array;
     const box = Array.from({length: WN + 1}, () => [9, -9, 9, -9]);
     for (let i = 0; i < a.length; i += 3)
@@ -350,27 +357,34 @@ export function buildPenguin() {
       mid.push(new THREE.Vector3(last[0], WY + ((WY1 - WY) * i) / WN, last[1]));
     }
     for (let r = 0; r < 6; r++) for (let i = 1; i < WN; i++) (mid[i].x = (mid[i - 1].x + 2 * mid[i].x + mid[i + 1].x) / 4), (mid[i].z = (mid[i - 1].z + 2 * mid[i].z + mid[i + 1].z) / 4);
-  }
-  // 收著的時候翅膀根部是斜斜往外的，張開時要拉直，記下每一段斜多少
-  const slope = mid.map((_, i) => {
-    const a = mid[Math.max(0, i - 2)], b = mid[Math.min(WN, i + 2)];
-    return Math.atan2(b.z - a.z, a.y - b.y);
-  });
-  for (const w of [...wing.skin, ...wing.bone]) {
+    // 收著的時候翅膀根部是斜斜往外的，張開時要拉直，記下每一段斜多少
+    mid.forEach((_, i) => {
+      const a = mid[Math.max(0, i - 2)], b = mid[Math.min(WN, i + 2)];
+      slope.push(Math.atan2(b.z - a.z, a.y - b.y));
+    });
+  };
+  const initWing = (w) => {
     const a = w.inst ? w.m.instanceMatrix.array : w.m.geometry.attributes.position.array, st = w.inst ? 16 : 3, oy = w.inst ? 13 : 1;
     w.src = a.slice();
     w.at = new Float32Array(a.length / st);
     for (let i = 0; i < w.at.length; i++) w.at[i] = stOf(a[i * st + oy]);
     w.m.frustumCulled = false;
-    if (w.inst) w.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    else {
+    if (w.inst) {
+      if (!w.set) w.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      w.set = true;
+    } else {
       const G = w.m.geometry;
       w.nsrc = G.attributes.normal.array.slice();
       G.setAttribute('rest', new THREE.BufferAttribute(w.src, 3));
       G.setAttribute('restN', new THREE.BufferAttribute(w.nsrc, 3));
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(WX, WY, WZ * w.f), 0.62); // 點得到的範圍：翅膀伸到哪都算
     }
-  }
+  };
+  const initWings = () => {
+    findMid();
+    for (const w of [...wing.skin, ...wing.bone]) initWing(w);
+  };
+  initWings();
   const seg = new Float32Array((WN + 1) * 12); // 每段：3×3 轉多少 ＋ 位移
   const wq = new THREE.Quaternion(), wp = new THREE.Vector3(), wd = new THREE.Vector3(), wm = new THREE.Matrix4();
   /** turn(s, q, slope)：把離肩膀 s（0～1）那一段要轉的角度寫進 q；inner＝骨頭也要動（看得到的時候才算） */
@@ -419,5 +433,218 @@ export function buildPenguin() {
   };
   // 彎脖子時包圍盒不重算：先放大一點，頭才不會在畫面邊緣被當成看不到
   for (const b of bend.outer) b.m.frustumCulled = false;
-  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, uFar, uSoft};
+
+  // ---- 換一種企鵝：骨頭、內臟、羽片照比例拉一拉；嘴巴、腳、花紋換成那一種的 ----
+  const P3 = [0, 0, 0], N3 = [0, 0, 0], T3 = [0, 0, 0];
+  const vA = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3();
+  const texOf = {emperor: T};
+  const EMPTY = () => {
+    const g = new THREE.BufferGeometry(); // 這一種沒有這塊（嘴側的橘色片）：三個點疊在一起，看不到
+    for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9), 3));
+    return g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+  };
+  let species = 'emperor';
+  /** 把一塊網格照 warp 改形狀（從原來的 P、N 算到 a、b） */
+  const warpGeo = (W, part, P, Q, a, b) => {
+    for (let i = 0; i < P.length; i += 3) {
+      for (let q = 0; q < 3; q++) (P3[q] = P[i + q]), (N3[q] = Q[i + q]);
+      W?.pt(part, P3, N3);
+      for (let q = 0; q < 3; q++) (a[i + q] = P3[q]), (b[i + q] = N3[q]);
+    }
+  };
+  const isSkin = (o) => ['foot', 'claw', 'beak', 'beak_plate'].includes(o.mat);
+  const lin3 = (o) => new THREE.Color().setRGB(...o);
+  // 眼睛的顏色：瞳孔留黑的，外面那一圈換
+  const IRIS = {little: '#aebcc6', gentoo: '#6e3d1e', king: '#5a3a22'};
+  const paintEye = (id, at, src) => {
+    const c = IRIS[id] && new THREE.Color(IRIS[id]);
+    for (let i = 0; i < src.length; i += 3) {
+      const k = c && src[i] > 0.012 && src[i] < 0.6 ? 1 : 0;
+      at.array[i] = k ? c.r : src[i];
+      at.array[i + 1] = k ? c.g : src[i + 1];
+      at.array[i + 2] = k ? c.b : src[i + 2];
+    }
+    at.needsUpdate = true;
+  };
+  // 寶寶的絨毛：[背, 肚子, 頭]
+  const CHICK = {king: ['#7d5a3c', '#7d5a3c', '#8a6646'], gentoo: ['#85888c', '#f1f0ec', '#6b6e73'], adelie: ['#6a655f', '#77716a', '#4a4744'], african: ['#6b5140', '#d8c9b2', '#5f4838'], little: ['#4f463f', '#d9d2c8', '#4a4441']};
+  const paintChick = (id, o) => {
+    if (!o.inst && o.mat !== 'chick') return;
+    const at = o.inst ? o.m.instanceColor : o.m.geometry.attributes.color;
+    if (!at) return;
+    o.csrc ||= at.array.slice();
+    const c = CHICK[id]?.map((v) => new THREE.Color(v)), P = o.inst ? o.m.instanceMatrix.array : o.m.geometry.attributes.position.array, Q = o.inst ? P : o.m.geometry.attributes.normal.array;
+    const st = o.inst ? 16 : 3, po = o.inst ? 12 : 0, no = o.inst ? 4 : 0, t = new THREE.Color();
+    for (let i = 0; i < at.count; i++) {
+      if (!c) {
+        for (let q = 0; q < 3; q++) at.array[i * 3 + q] = o.csrc[i * 3 + q];
+        continue;
+      }
+      const nx = Q[i * st + no], nl = Math.hypot(nx, Q[i * st + no + 1], Q[i * st + no + 2]) || 1, y = P[i * st + po + 1];
+      const front = ss01((nx / nl - 0.15) / 0.35), head = ss01((y - 0.142) / 0.014), n = 0.9 + 0.2 * ((Math.sin(i * 12.9898) * 43758.5) % 1);
+      t.copy(c[0]).lerp(c[1], front).lerp(c[2], head).multiplyScalar(n);
+      t.toArray(at.array, i * 3);
+    }
+    at.needsUpdate = true;
+  };
+  const setSpecies = (id, B) => {
+    if (id === species) return;
+    // 先回到站好、翅膀收著的樣子，再換
+    setBend(0, true);
+    const W = makeWarp(id), F = FILES[id], M = F?.meta;
+    for (const o of all) {
+      if (o.part === 'chick') {
+        paintChick(id, o);
+        continue;
+      }
+      if (o.inst) {
+        const a = o.m.instanceMatrix.array, c = o.m.instanceColor.array;
+        const w = wing.skin.find((x) => x.m === o.m);
+        if (!o.src) (o.src = (w ? w.src : a).slice()), (o.csrc = c.slice());
+        const s = o.src;
+        const card = M?.cards.find((k, i) => k.name === META.cards[o.card].name && k.n === META.cards[o.card].n);
+        const cc = card && arr(Uint8Array, card.col, card.n * 3, B);
+        for (let i = 0; i < o.ids.length; i++) {
+          const m = i * 16;
+          if (!W) for (let q = 0; q < 16; q++) a[m + q] = s[m + q];
+          else {
+            const L = Math.hypot(s[m], s[m + 1], s[m + 2]), Z = Math.hypot(s[m + 8], s[m + 9], s[m + 10]);
+            for (let q = 0; q < 3; q++) (P3[q] = s[m + 12 + q]), (T3[q] = s[m + q] / L), (N3[q] = s[m + 4 + q] / L);
+            W.pt(o.part, P3, N3, T3);
+            vC.set(...N3).normalize();
+            vA.set(...T3).addScaledVector(vC, -vC.dot(vA)).normalize();
+            vD.crossVectors(vA, vC);
+            const k = W.J.k * (o.part === 'tail' ? 1.25 : 1);
+            for (let q = 0; q < 3; q++) (a[m + q] = vA.getComponent(q) * L * k), (a[m + 4 + q] = vC.getComponent(q) * L * k), (a[m + 8 + q] = vD.getComponent(q) * Z * k), (a[m + 12 + q] = P3[q]);
+          }
+          const j = o.ids[i];
+          for (let q = 0; q < 3; q++) c[i * 3 + q] = cc ? toLin(cc[j * 3 + q] / 255) : o.csrc[i * 3 + q];
+        }
+        o.m.instanceMatrix.needsUpdate = o.m.instanceColor.needsUpdate = true;
+      } else {
+        const w = [...wing.skin, ...wing.bone].find((x) => x.m === o.m);
+        const G0 = (o.geo ||= o.m.geometry);
+        if (!o.src) (o.src = (w ? w.src : G0.attributes.position.array).slice()), (o.nsrc = (w ? w.nsrc : G0.attributes.normal.array).slice());
+        let G = G0;
+        if (isSkin(o)) {
+          // 嘴巴和腳：每一種有自己的一塊
+          if (M) {
+            const g = M.groups.find((k) => k.part === o.part && k.mat === o.mat);
+            o.own?.dispose();
+            G = o.own = g ? geoOf(g, o.side === -1, B) : EMPTY();
+            const P = G.attributes.position.array, Q = G.attributes.normal?.array;
+            if (Q) warpGeo(W, o.part, P, Q, P, Q);
+          } else warpGeo(null, o.part, o.src, o.nsrc, G.attributes.position.array, G.attributes.normal.array);
+          o.m.geometry = G;
+        } else warpGeo(W, o.part, o.src, o.nsrc, G.attributes.position.array, G.attributes.normal.array);
+        for (const k of ['position', 'normal']) if (G.attributes[k]) G.attributes[k].needsUpdate = true;
+        // 翅膀外面那一面的深色、尾巴的顏色
+        if (o.mat === 'flipper') {
+          const c = G.attributes.color;
+          o.csrc ||= c.array.slice();
+          const t = M?.wing;
+          for (let i = 0; i < c.array.length; i += 3) {
+            const s = o.csrc, l = s[i + 1], k = t ? 1 - ss01((l - 0.05) / 0.3) : 0; // 原來是深色的地方才換
+            for (let q = 0; q < 3; q++) c.array[i + q] = s[i + q] * (1 - k) + (k ? t[q] * k : 0);
+          }
+          c.needsUpdate = true;
+        }
+        // 尾巴、眼皮、嘴巴根部那一圈的底色（app.js 變淡時會從 userData.base.color 算，要一起改）
+        if (o.part === 'tail' || (o.part === 'head' && o.mat === 'black_feather')) {
+          const m = o.m.material, b = m.userData.base;
+          m.userData.c0 ||= m.userData.c0 || (b?.color || m.color).clone();
+          const c = !M ? m.userData.c0 : o.part === 'tail' ? lin3(M.tail) : id === 'little' ? new THREE.Color('#3c4b5a') : m.userData.c0;
+          b?.color?.copy(c);
+          m.color.copy(c);
+        }
+        if (o.part === 'eyes' && G.attributes.color) paintEye(id, G.attributes.color, (o.csrc ||= G.attributes.color.array.slice()));
+        if (!w) G.computeBoundingSphere();
+      }
+    }
+    // 貼圖
+    if (!texOf[id]) texOf[id] = {feather: loadTex(F.feather, true), skin: loadTex(F.skin, true), skinN: loadTex(F.skinN)};
+    const X = texOf[id];
+    for (const o of all) {
+      const m = o.m.material;
+      if (o.mat === 'feather') m.map = X.feather;
+      if (isSkin(o)) (m.map = X.skin), (m.normalMap = X.skinN);
+    }
+    // 轉軸、脖子、翅膀的中線跟著變
+    const at = (part, p) => {
+      p = p.slice();
+      W?.pt(part, p);
+      return p;
+    };
+    for (const pid of ['wings', 'wingBones', 'feet'])
+      for (const p of pivots[pid]) {
+        const [x, y, z] = at(pid, PIVOT[pid]);
+        p.g.position.set(x, y, z * p.side);
+        p.g.children[0].position.set(-x, -y, -z * p.side);
+      }
+    [WX, WY, WZ] = at('wings', PIVOT.wings);
+    WZ = -WZ;
+    WY1 = at('wings', [0, 0.28, 0])[1];
+    const c0 = at('head', [0.015, 0.48, 0]), c1 = at('head', [0.0237, 0.915, 0]);
+    (Y0 = c0[1]), (Y1 = c1[1]), (YH = at('head', [0, 0.7, 0])[1]), (CX = c0[0]), (CS = (c1[0] - c0[0]) / (Y1 - Y0));
+    for (const b of [...bend.outer, ...bend.inner]) b.src = b.nsrc = null;
+    doneOut = doneIn = 0;
+    initWings();
+    species = id;
+  };
+  /** 下載一種企鵝的資料（貼圖也先解好，換的時候才不會閃一下舊的花紋） */
+  const loadSpecies = async (id) => {
+    if (id === 'emperor') return null;
+    const F = FILES[id];
+    const wait = (u, srgb) => new Promise((ok, no) => {
+      const t = new THREE.TextureLoader().load(u, () => ok(t), undefined, no);
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.wrapS = THREE.RepeatWrapping;
+    });
+    const [B, feather, skin, skinN] = await Promise.all([loadBin(F.bin), ...(texOf[id] ? [texOf[id].feather, texOf[id].skin, texOf[id].skinN] : [wait(F.feather, true), wait(F.skin, true), wait(F.skinN)])]);
+    texOf[id] = {feather, skin, skinN};
+    return B;
+  };
+  /** 比身高用的一隻：只有外面、沒有羽片，小張貼圖 */
+  const buildSmall = async (id) => {
+    const F = FILES[id], M = F?.meta, W = makeWarp(id);
+    const B = F ? await loadBin(F.bin) : null;
+    const wait = (u, srgb) => new Promise((ok, no) => {
+      const t = new THREE.TextureLoader().load(u, () => ok(t), undefined, no);
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.wrapS = THREE.RepeatWrapping;
+    });
+    const [feather, skin] = F ? await Promise.all([wait(F.small, true), wait(F.skin, true)]) : [T.feather, T.skin];
+    const g = new THREE.Group(), own = [];
+    for (const o of all) {
+      if (o.inst || !['head', 'beak', 'eyes', 'belly', 'back', 'wings', 'tail', 'feet'].includes(o.part) || o.mat === 'feather_in') continue;
+      const sk = isSkin(o), gg = sk && M ? M.groups.find((k) => k.part === o.part && k.mat === o.mat) : META.groups[o.gi];
+      if (!gg) continue;
+      const G = geoOf(gg, o.side === -1, sk && M ? B : BIN), P = G.attributes.position.array, Q = G.attributes.normal.array;
+      warpGeo(W, o.part, P, Q, P, Q);
+      let m = mats[o.mat];
+      if (o.mat === 'feather' || sk) (m = m.clone()), (m.map = sk ? skin : feather), sk && M && (m.normalMap = null);
+      if (o.part === 'tail' && M) (m = m.clone()), m.color.copy(lin3(M.tail));
+      if (o.mat === 'flipper') {
+        G.setAttribute('rest', G.attributes.position);
+        G.setAttribute('restN', G.attributes.normal);
+        const c = G.attributes.color.array;
+        if (M) for (let i = 0; i < c.length; i += 3) {
+          const k = 1 - ss01((c[i + 1] - 0.05) / 0.3);
+          for (let q = 0; q < 3; q++) c[i + q] = c[i + q] * (1 - k) + M.wing[q] * k;
+        }
+      }
+      if (m !== mats[o.mat]) (m.onBeforeCompile = mats[o.mat].onBeforeCompile), (m.customProgramCacheKey = mats[o.mat].customProgramCacheKey), own.push(m);
+      const me = new THREE.Mesh(G, m);
+      me.castShadow = me.receiveShadow = true;
+      me.userData.species = id;
+      g.add(me);
+      own.push(G);
+    }
+    g.userData.own = own;
+    return g;
+  };
+  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, uFar, uSoft, setSpecies, loadSpecies, buildSmall, get species() { return species; }};
 }
+const ss01 = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));

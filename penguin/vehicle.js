@@ -1,16 +1,18 @@
-// No.05 皇帝企鵝。第一隻動物：沒有燈光，專屬按鈕是「游泳」和「寶寶」。
+// No.05 企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）。沒有燈光，專屬按鈕是「游泳」「寶寶」「比身高」。
 import {buildPenguin, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
-import {smooth, approach, clamp01, HP} from '../kit/app.js';
+import {ORDER, KINDS, FACTS} from './kinds.js';
+import {makePlace} from './scene.js';
+import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
 
 export const PENGUIN_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.8c-2.6 0-4.1 1.9-4.1 4.4 0 1.7-.5 2.9-1.3 4.6-.8 1.6-1.1 3-1.1 4.3 0 3 2.7 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-1.3-.300-2.7-1.1-4.3-.8-1.7-1.3-2.9-1.3-4.6 0-2.5-1.5-4.4-4.1-4.4z"/><path d="M12 10c-2.3 1.3-3.3 3.4-3.3 5.8 0 2 1.3 3.2 3.3 3.2s3.3-1.2 3.3-3.2c0-2.4-1-4.5-3.3-5.8z"/><path d="M10.8 6.9h2.4L12 8.6z"/></svg>';
 const ICONS = {
   swim: '<svg viewBox="0 0 24 24"><path d="M2.5 17.5c1.6 0 1.6 1.2 3.2 1.2s1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3-1.2"/><path d="M3.5 12.5c3-4 8-6 13-5l4 1.3-3.6 1.6c-3.4 2.6-8.4 3.8-13.4 2.1z"/><path d="M10.5 11.5l-2 3.2"/></svg>',
+  tall: '<svg viewBox="0 0 24 24"><path d="M3.5 20.5h17"/><rect x="4.5" y="5" width="4" height="12.5" rx="2"/><rect x="10.5" y="9" width="4" height="8.5" rx="2"/><rect x="16.5" y="13" width="3.5" height="4.5" rx="1.7"/></svg>',
   chick: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.3"/><path d="M8.3 10.3c-1.9 1.5-2.8 3.5-2.8 5.5 0 3 2.5 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-2-.900-4-2.8-5.5"/><path d="M11 8.6h2l-1 1.3z"/></svg>',
 };
 const DEG = Math.PI / 180;
 let chickOn = false; // 寶寶在不在（present 要用，換頁時 setup 會歸零）
-const FAST = 15; // 游泳快轉的倍數
 
 export default {
   id: 'penguin',
@@ -26,9 +28,25 @@ export default {
     assemble: ['變回來', 'Put back'],
     hint: ['用手指轉一轉、兩指放大，點牠的身體看介紹', 'Drag to spin, pinch to zoom, tap its body to learn more'],
   },
-  subtitle: () => ['皇帝企鵝', 'Emperor penguin'],
-  facts() {
+  variants: ORDER.map((id) => ({id})),
+  subtitle: (S) => KINDS[S.variant].name,
+  facts(S) {
     const row = (dt, dd, small) => `<div><dt>${HP(dt)}</dt><dd>${dd}${small ? `<small>${HP(small)}</small>` : ''}</dd></div>`;
+    const f = FACTS[S.variant], K = KINDS[S.variant];
+    if (f) {
+      const about = HP(['大約', 'About']);
+      return `<dl>
+      ${row(['身高', 'Height'], `${about} <b>${K.cm}</b> ${HP(['公分', 'cm'])}`, f.tall)}
+      ${row(['體重', 'Weight'], `${about} <b>${f.kg}</b> ${HP(['公斤', 'kg'])}`, f.fat)}
+      ${row(['住在', 'Home'], HP(f.home), f.homeS)}
+      ${row(['潛最深', 'Deepest dive'], `${about} <b>${K.depth}</b> ${HP(['公尺', 'm'])}`, f.deepS)}
+      ${f.hold ? row(['憋氣最久', 'Longest dive'], `${about} <b>${f.hold}</b> ${HP(['分鐘', 'min'])}`, f.holdS) : ''}
+      ${f.speed ? row(['游最快', 'Top speed'], `${HP(['一小時大約', 'About'])} <b>${f.speed}</b> ${HP(['公里', 'km/h'])}`, f.speedS) : ''}
+      ${row(['孵蛋', 'Egg time'], `${about} <b>${f.egg}</b> ${HP(['天', 'days'])}`, f.eggS)}
+      ${row(['現在', 'Status'], HP(f.status), f.statusS)}
+    </dl>
+    <p class="src">${HP(['花紋和嘴巴照維基共享資源上的實拍照片做。骨頭、肌肉和內臟用皇帝企鵝的，照這一種的身材調整，是簡化過的，不是解剖圖。身高每個資料量法不同，寫的是大約的數字。保育等級照 IUCN。', 'Markings and beak follow photos on Wikimedia Commons. Bones, muscles and organs are the emperor’s, resized to fit this species, so they are simplified. Heights are approximate because sources measure differently. Status is from IUCN.'])}</p>`;
+    }
     return `<dl>
       ${row(['站起來', 'Standing height'], `${HP(['大約', 'About'])} <b>1</b> ${HP(['公尺', 'm'])}`, ['比 115 公分的小朋友矮一點點', 'A little shorter than a child who is 115 cm tall'])}
       ${row(['體重', 'Weight'], `<b>23–45</b> ${HP(['公斤', 'kg'])}`, ['吃飽的時候胖，很久沒吃就變瘦', 'Heavier after feeding, much lighter after months without food'])}
@@ -62,10 +80,11 @@ export default {
   ao: 0.12,
   groundMarks: '',
   groundFade: ['0.8, 0.8', '3.5, 12.0'],
-  cam: {min: 1.6, max: 40, home: [0.8, 0.13, -0.6], explode: [0.7, 0.3, -0.7], r: [2.5, 1.0], rh: [1.7, 1.8], target: () => [0, 2.12, 0], tight: true},
+  cam: {min: 1.6, max: 40, home: [0.8, 0.13, -0.6], explode: [0.7, 0.3, -0.7], r: [2.7, 0.8], rh: [1.7, 1.8], target: () => [0, 2.12, 0], tight: true},
   actions: [
     {id: 'swim', icon: ICONS.swim, label: ['游泳', 'Swim']},
     {id: 'chick', icon: ICONS.chick, label: ['寶寶', 'Baby']},
+    {id: 'tall', icon: ICONS.tall, label: ['比身高', 'Heights']},
   ],
   panel: [
     {id: 'dDepth', label: ['公尺深', 'meters deep']},
@@ -75,10 +94,11 @@ export default {
   panelNote: ['快轉播放', 'Sped up'],
 
   setup(ctx) {
-    const {model, S, $, scene, THREE, sound, sayPair, setBtn, later} = ctx;
+    const {model, S, $, app, scene, THREE, sound, sayPair, setBtn, later} = ctx;
     chickOn = false;
+    let K = KINDS.emperor;
     const still = matchMedia('(prefers-reduced-motion: reduce)');
-    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1};
+    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1, swap: 1, next: null, nest: 0};
     const XAX = new THREE.Vector3(1, 0, 0), YAX = new THREE.Vector3(0, 1, 0), wq1 = new THREE.Quaternion(), wq2 = new THREE.Quaternion();
     // 收著 → 張開：翼尖從朝下變成朝外，前緣從朝肚子變成朝頭，黑的那面朝上
     const WING_OUT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)));
@@ -162,6 +182,174 @@ export default {
     glow.position.set(-6, 4, 5);
     scene.add(moon, glow);
 
+    // ---- 腳下的地方、寶寶的家 ----
+    const place = makePlace();
+    scene.add(place.root);
+    place.set(K.land, K.nest);
+
+    // ---- 換一種：六顆按鈕，手機可以左右滑 ----
+    $('#extraTop').innerHTML = `<div class="vrow kinds"><div class="variant" id="variant" role="group"><span class="seg-ind"></span>${ORDER.map((id) => `<button data-v="${id}"${id === 'emperor' ? ' class="on"' : ''}><span></span></button>`).join('')}</div></div>`;
+    const kindBtns = [...app.querySelectorAll('#variant button')];
+    const moveInd = () => {
+      const g = $('#variant'), on = g.querySelector('button.on'), ind = g.querySelector('.seg-ind');
+      ind.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+      ind.style.width = on.offsetWidth + 'px';
+      ind.style.height = on.offsetHeight + 'px';
+      const box = g.parentElement;
+      box.scrollTo({left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: still.matches ? 'auto' : 'smooth'});
+    };
+    let want = 'emperor';
+    const setKind = async (id, {quiet = false} = {}) => {
+      if (id === want) return;
+      want = id;
+      $('#hint').classList.add('gone');
+      for (const b of kindBtns) {
+        b.classList.toggle('on', b.dataset.v === id);
+        b.setAttribute('aria-pressed', b.dataset.v === id);
+        b.classList.toggle('busy', b.dataset.v === id);
+      }
+      moveInd();
+      let B;
+      try {
+        B = await model.loadSpecies(id);
+      } catch {
+        // 下載失敗：按鈕跳回原來那一種
+        if (want !== id) return;
+        want = S.variant;
+        for (const b of kindBtns) b.classList.remove('busy'), b.classList.toggle('on', b.dataset.v === want), b.setAttribute('aria-pressed', b.dataset.v === want);
+        moveInd();
+        sayPair('網路好像斷了，再按一次看看。', 'The connection dropped. Try again.');
+        return;
+      }
+      for (const b of kindBtns) if (b.dataset.v === id) b.classList.remove('busy');
+      if (want !== id || F.dead) return; // 等的時候又按了別種
+      if (F.swim) handlers.swim({quiet: true});
+      if (chickOn) setChick(false);
+      F.depth = 0;
+      F.next = {id, B, quiet};
+      if (F.swap >= 1) F.swap = 0;
+      sound.whoosh(true);
+    };
+    const swapNow = () => {
+      const {id, B, quiet} = F.next;
+      F.next = null;
+      K = KINDS[id];
+      S.variant = id;
+      model.setSpecies(id, B);
+      F.bend = 0;
+      F.wingRest = false;
+      place.set(K.land, K.nest);
+      water.shallow.set(K.land === 'sand' || K.land === 'dune' ? '#5fc3bd' : '#5fb4cf');
+      if (S.selected) ctx.select(null);
+      ctx.renderTexts();
+      markDeep();
+      later(() => !S.layer && !F.tall && !S.selected && ctx.goHome(), 60); // 說明卡收掉、版面排好之後再算鏡頭
+      if (!quiet) {
+        if (id === 'african') later(() => sound.bray(), 250);
+        const hi = K.hi || ['皇帝企鵝，世界上最大的企鵝。', 'The emperor penguin, the biggest penguin in the world.'];
+        later(() => S.variant === id && sayPair(...hi), id === 'african' ? 2700 : 350);
+      }
+    };
+    for (const b of kindBtns)
+      b.addEventListener('click', () => {
+        sound.unlock();
+        sound.pop(560 + kindBtns.indexOf(b) * 70);
+        if (F.tall) handlers.tall();
+        setKind(b.dataset.v);
+      });
+
+    // ---- 誰潛最深：游泳時左邊一條深度尺，六種各在自己最深的地方 ----
+    const deep = document.createElement('div');
+    deep.className = 'deepbar';
+    deep.hidden = true;
+    deep.innerHTML = `<i class="rail"></i><i class="now"></i>${ORDER.map((id) => `<span data-k="${id}"><em></em><b></b></span>`).join('')}`;
+    app.appendChild(deep);
+    const DMAX = 564;
+    {
+      let last = 101;
+      for (const id of ORDER) {
+        const at = (KINDS[id].depth / DMAX) * 100;
+        const txt = Math.min(at, last - 8.5); // 太近的名字往上讓一點
+        last = txt;
+        const e = deep.querySelector(`[data-k="${id}"]`);
+        e.style.top = at + '%';
+        e.style.setProperty('--dy', txt - at);
+      }
+    }
+    const markDeep = () => {
+      for (const e of deep.querySelectorAll(':scope > [data-k]')) e.classList.toggle('on', e.dataset.k === S.variant);
+    };
+    markDeep();
+
+    // ---- 比身高：六隻照真的比例站一排，點哪一隻就換成那一隻 ----
+    const line = new THREE.Group();
+    line.visible = false;
+    scene.add(line);
+    const POS = [3.2, 1.63, 0.21, -1.21, -2.53, -3.68], WIDE = 8.4, bars = []; // 照每一隻的胖瘦排，中間留一點縫
+    for (const [h, zh] of [[50, 0], [100, 0]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, WIDE), new THREE.MeshBasicMaterial({color: '#8a8f96', transparent: true, opacity: 0.45}));
+      b.position.set(-0.9, h * 0.04, 0);
+      b.userData.noAO = true;
+      line.add(b);
+      bars.push({h, z: -WIDE / 2});
+    }
+    const names = document.createElement('div');
+    names.className = 'tallnames';
+    names.hidden = true;
+    names.innerHTML = ORDER.map((id) => `<button data-k="${id}"><b></b><span></span></button>`).join('') + bars.map((b) => `<i data-h="${b.h}"></i>`).join('');
+    app.appendChild(names);
+    const group = {};
+    const loadLine = async () => {
+      for (const [i, id] of ORDER.entries()) {
+        if (group[id]) continue;
+        const g = await model.buildSmall(id);
+        if (F.dead) return;
+        const k = (4 * KINDS[id].cm) / 105;
+        g.userData.k = k;
+        g.scale.setScalar(k);
+        g.position.z = POS[i];
+        g.rotation.y = 0.5;
+        g.userData.t = 0;
+        line.add(g);
+        group[id] = g;
+      }
+    };
+    const setTall = (on) => {
+      F.tall = on;
+      app.classList.toggle('tall', on);
+      line.visible = on;
+      model.root.visible = !on;
+      names.hidden = !on;
+      setBtn('tall', on, on ? ['看一隻', 'Just one'] : ['比身高', 'Heights']);
+      if (on) {
+        for (const g of Object.values(group)) g.userData.t = 0;
+        const w = innerWidth, phone = w < 620;
+        ctx.look([0, phone ? 1.6 : 1.7, 0], Math.max(phone ? 9 : 13.5, (WIDE * 1.06) / (2 * Math.tan(16 * DEG) * Math.min(w / innerHeight, 1.55))), [1, phone ? 0.1 : 0.06, 0]);
+      } else ctx.goHome();
+    };
+    const pickTall = (id) => {
+      sound.pop(620);
+      setTall(false);
+      if (id === want) {
+        const hi = K.hi || ['皇帝企鵝，世界上最大的企鵝。', 'The emperor penguin, the biggest penguin in the world.'];
+        sayPair(...hi);
+      } else setKind(id);
+    };
+    for (const b of names.querySelectorAll(':scope > button')) b.addEventListener('click', () => pickTall(b.dataset.k));
+    // 比身高的時候，點畫面是選企鵝，不是選部位
+    const tray = new THREE.Raycaster(), tp = new THREE.Vector2();
+    let td = null;
+    ctx.canvas.addEventListener('pointerdown', (e) => F.tall && (td = [e.clientX, e.clientY]), {capture: true, ...ctx.sig});
+    ctx.canvas.addEventListener('pointerup', (e) => {
+      if (!F.tall) return;
+      e.stopImmediatePropagation();
+      if (!td || Math.hypot(e.clientX - td[0], e.clientY - td[1]) > 10) return;
+      tp.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+      tray.setFromCamera(tp, ctx.camera);
+      const hit = tray.intersectObject(line, true).find((h) => h.object.userData.species);
+      if (hit) pickTall(hit.object.userData.species);
+    }, {capture: true, ...ctx.sig});
+
     const setChick = (on) => {
       chickOn = on;
       setBtn('chick', on);
@@ -172,7 +360,21 @@ export default {
       later(() => sound.pop(2200), 170);
     };
     const handlers = {
-      swim: () => {
+      tall: () => {
+        if (F.tall) return setTall(false);
+        if (S.layer) ctx.setLayer(0);
+        if (S.xray) app.querySelector('[data-act="xray"]').click();
+        if (S.selected) ctx.select(null);
+        ctx.hideSidecards();
+        if (F.swim) handlers.swim({quiet: true});
+        F.depth = 0;
+        if (chickOn) setChick(false);
+        setTall(true);
+        loadLine().catch(() => {});
+        sayPair('排排站，誰最高？誰最矮？皇帝企鵝大約 100 公分，小藍企鵝只有大約 33 公分。', 'Line up! Who is tallest? Who is smallest? The emperor is about 100 cm tall, and the little penguin only about 33.');
+      },
+      swim: ({quiet = false} = {}) => {
+        if (F.tall) setTall(false);
         if (S.layer) ctx.setLayer(0);
         if (S.selected) ctx.select(null);
         F.swim = !F.swim;
@@ -180,26 +382,32 @@ export default {
         if (F.swim) {
           if (chickOn) setChick(false);
           F.min = 0;
-          ctx.goHome();
-        }
+          // 放平之後比站著寬：手機要退遠一點，頭和腳才都在畫面裡
+          if (innerWidth < 620) ctx.look([-0.1, 2.1, 0], 23, [0.8, 0.13, -0.6]);
+          else ctx.goHome();
+        } else if (innerWidth < 620) ctx.goHome();
         setBtn('swim', F.swim, F.swim ? ['上岸', 'Get out'] : ['游泳', 'Swim']);
         $('#drive').hidden = false;
+        deep.hidden = !F.swim;
+        if (quiet) return;
         sound.whoosh(F.swim);
         sayPair(F.swim ? '跳進水裡，翅膀一拍一拍，往下潛。' : '往上游，回到冰上。', F.swim ? 'Into the water! Flap, flap, down it dives.' : 'Up we go, back to the ice.');
       },
       chick: () => {
+        if (F.tall) setTall(false);
         if (S.layer) ctx.setLayer(0);
         const on = !chickOn;
         if (on && F.swim) handlers.swim();
         setChick(on);
         F.chickT = on ? 0 : -1;
         if (on) {
-          chirp();
+          if (S.variant === 'african') sound.bray();
+          else chirp();
           ctx.select('chick', {fly: false});
           // 鏡頭蹲低一點，看得到肚子下面和爸爸低下來的頭
           // 手機的說明卡占了下面一半，企鵝要往上擺
           const phone = innerWidth < 620;
-          ctx.look([0.15, phone ? 1.5 : 1.9, 0], phone ? 17.5 : 10.5, [0.86, 0.07, -0.5]);
+          ctx.look([0.15, phone ? 1.75 : 2.05, 0], phone ? 20.5 : 12, [0.86, 0.07, -0.5]);
         } else sound.boop();
       },
     };
@@ -208,24 +416,62 @@ export default {
 
     return {
       handlers,
-      onPick: (id) => id === 'chick' && chirp(),
+      onPick: (id) => (id === 'windpipe' && S.variant === 'african' ? sound.bray() : id === 'chick' && chirp()),
+      renderTexts() {
+        for (const b of kindBtns) b.firstElementChild.innerHTML = HP(KINDS[b.dataset.v].short);
+        $('#variant').setAttribute('aria-label', L('換一種企鵝', 'Choose a penguin'));
+        for (const e of deep.querySelectorAll(':scope > [data-k]')) (e.querySelector(':scope > b').innerHTML = HP(KINDS[e.dataset.k].short)), (e.querySelector(':scope > em').textContent = KINDS[e.dataset.k].depth);
+        for (const b of names.querySelectorAll(':scope > button')) (b.querySelector(':scope > b').innerHTML = HP(KINDS[b.dataset.k].short)), (b.querySelector(':scope > span').innerHTML = `${KINDS[b.dataset.k].cm}<u> ${HP(['公分', 'cm'])}</u>`);
+        for (const i of names.querySelectorAll('[data-h]')) i.innerHTML = `${i.dataset.h}<u> ${HP(['公分', 'cm'])}</u>`;
+        requestAnimationFrame(moveInd);
+      },
       update(dt, ex) {
         F.t += dt;
         const flat = 1 - clamp01(ex * 3);
+        // ---- 換種類：縮下去、換、彈回來 ----
+        if (F.swap < 1) {
+          const was = F.swap;
+          F.swap = Math.min(1, F.swap + dt / (still.matches ? 0.1 : 0.75));
+          if (was < 0.3 && F.swap >= 0.3 && F.next) swapNow();
+          const a = F.swap < 0.3 ? 1 - smooth(F.swap / 0.3) : 1 - Math.exp(-7 * (F.swap - 0.3)) * Math.cos((F.swap - 0.3) * 15);
+          const s = F.swap >= 1 ? 1 : Math.max(0.02, a);
+          model.root.scale.set(4 * (2 - s) ** 0.3 * (0.4 + 0.6 * s), 4 * s, 4 * (2 - s) ** 0.3 * (0.4 + 0.6 * s));
+          if (F.swap >= 1) model.root.scale.setScalar(4);
+        } else if (F.next) F.swap = 0;
+        // ---- 比身高 ----
+        if (F.tall) {
+          if (S.layer || S.xray || ex > 0.002) setTall(false);
+          const cam = ctx.camera, r = ctx.canvas.getBoundingClientRect();
+          const at = (el, x, y, z) => {
+            pv.set(x, y, z).project(cam);
+            el.style.transform = `translate(${((pv.x + 1) / 2) * r.width}px, ${((1 - pv.y) / 2) * r.height}px)`;
+          };
+          for (const [i, id] of ORDER.entries()) {
+            const g = group[id], b = names.children[i];
+            b.classList.toggle('in', !!g);
+            at(b, 0.5, -0.12, POS[i]);
+            if (!g) continue;
+            g.userData.t += dt;
+            const u = Math.max(0, g.userData.t - i * 0.07), s = still.matches ? 1 : 1 - Math.exp(-7 * u) * Math.cos(u * 12);
+            g.scale.set(g.userData.k, g.userData.k * Math.max(0.01, s), g.userData.k);
+            g.rotation.x = still.matches ? 0 : Math.sin(F.t * 1.6 + i * 1.3) * 0.018;
+          }
+          bars.forEach((b, i) => at(names.children[ORDER.length + i], -0.9, b.h * 0.04, b.z));
+        }
         // ---- 潛水（時間快轉）：每秒大約 2 公尺，到了最深的紀錄就平平地游，八分鐘左右往上 ----
         F.k = approach(F.k, F.swim || F.depth > 6 ? 1 : 0, F.swim ? 2.2 : 3.2, dt);
-        const fast = dt * FAST;
+        const fast = dt * K.fast;
         let pitchT = -4;
         if (F.swim && F.k > 0.7) {
           F.min += fast / 60;
-          if (F.min > 8) F.up = true;
+          if (F.min > K.up) F.up = true;
           if (F.up) {
             F.depth = Math.max(0, F.depth - 2 * fast);
             pitchT = 26;
             if (F.depth === 0) handlers.swim();
-          } else if (F.depth < SPEC.depth - 0.5) {
-            const near = Math.min(1, (SPEC.depth - F.depth) / 60 + 0.05);
-            F.depth = Math.min(SPEC.depth, F.depth + 2 * fast * near);
+          } else if (F.depth < K.depth - 0.5) {
+            const near = Math.min(1, (K.depth - F.depth) / Math.min(60, K.depth / 6) + 0.05);
+            F.depth = Math.min(K.depth, F.depth + 2 * fast * near);
             pitchT = -4 - 24 * near;
           }
         } else if (!F.swim && F.depth > 0) {
@@ -285,6 +531,9 @@ export default {
         model.setBend(F.bend, seeIn);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;
+        // 寶寶：住巢裡、地洞口的站在大人腳前面的地上，不踩在腳上
+        if (chickOn && K.nest !== 'feet') (chickHold.position.x += (K.nest === 'stones' ? 0.075 : 0.1) * flat), (chickHold.position.y -= 0.024 * flat);
+        F.nest = approach(F.nest, chickOn ? 1 : 0, 5, dt);
         // 寶寶：左右搖、上下點
         if (F.chickT >= 0) F.chickT += dt;
         if (chickOn && wob) {
@@ -322,6 +571,8 @@ export default {
         auroraM.uniforms.uT.value = F.t;
         moon.intensity = 1.5 * smooth(S.nightK || 0) * (1 - 0.6 * tk * dk);
         glow.intensity = 0.7 * auroraM.uniforms.uK.value;
+        if (!K.aurora) auroraM.uniforms.uK.value = 0;
+        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1), F.nest * flat * (1 - tk), smooth(S.nightK || 0));
         aurora.visible = auroraM.uniforms.uK.value > 0.01;
         sea.visible = tk > 0.02;
         if (sea.visible) {
@@ -358,15 +609,17 @@ export default {
         // ---- 數字 ----
         if (!$('#drive').hidden) {
           $('#dDepth').textContent = Math.round(F.depth);
-          $('#dMin').textContent = Math.floor(F.min);
+          $('#dMin').textContent = K.up < 5 ? F.min.toFixed(1) : Math.floor(F.min);
           $('#d101').textContent = (F.depth / SPEC.tower101).toFixed(1);
           F.idleT = !F.swim && F.depth === 0 ? F.idleT + dt : 0;
           if (F.idleT > 2.5) $('#drive').hidden = true;
+          if (!deep.hidden) deep.style.setProperty('--now', F.depth / DMAX), (deep.style.opacity = tk);
         }
       },
       dispose() {
         chickOn = false;
-        ctx.app.classList.remove('deep');
+        F.dead = true;
+        ctx.app.classList.remove('deep', 'tall');
       },
     };
   },
