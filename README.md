@@ -4,7 +4,7 @@
 
 線上：https://peelback.aronlab.dev/
 
-入口是「展廳」，一次看一台；走進一台車的網址是 `#bus`、`#plane`、`#car`、`#train`。
+入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`。
 第一次來的人會先看介紹片 `#intro`（`kit/intro.js`：粒子聚成 Model Y、一層一層拆開、四台照真實比例、天黑亮燈，自動播放），
 看完或按「進展廳」「跳過」回展廳；展廳右上角的播放鍵可以再看一次。五個首屏概念的原型在 `design/landing/`。
 
@@ -12,6 +12,7 @@
 - No.02 飛機：星宇航空 A350-1000「空山金」→ `plane/`
 - No.03 汽車：特斯拉 Model Y → `car/`
 - No.04 火車：台灣高鐵 700T → `train/`
+- No.05 動物：皇帝企鵝 → `penguin/`（沒有燈光，專屬按鈕是「游泳」和「寶寶」；晚上有極光）
 
 加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（分類還沒有車時不會顯示）。
 
@@ -32,6 +33,8 @@
 - 飛機起落架：“A350-1000 Landing Gear” by N.S STUDIOS，Sketchfab，CC BY 4.0
 - 高鐵 700T 車頭、客車廂（外殼、轉向架、車廂內裝、駕駛室）：“THSR 700T / Interior (Locomotive 01)”、“Taiwan HSR700T / Interior (Cabin 02)” by Basic Hsu（Hsu.Pei.Ge），Sketchfab，CC BY 4.0（照實車尺寸校正；座位照高鐵官網座位圖另外排）
 - 公車、飛機：用程式自己畫的
+- 皇帝企鵝：自己在 Blender 用程式建，沒有用別人的模型。外型照維基共享資源的實拍照片，骨頭照博物館骨架照片，肌肉和內臟照一般鳥類簡化。
+  `tools/penguin_build.py` 建模（約九萬片羽毛）→ `tools/penguin_export.py` 減面、把羽絲畫成貼圖、挑 5.7 萬片羽片，輸出 `penguin/sk/`；`tools/penguin_render.py` 出效果圖
 
 原始下載檔不在這個倉庫（`ref/` 只留在本機）；`car/sk/` 是拆成零件、壓縮過的版本（`tools/sk_export.py`、`tools/sk_parts.py`）。
 
@@ -57,6 +60,7 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 
 尺寸、引擎、車隊數量：zh.wikiversity.org「臺北客運」使用車種（固亞 108 台、弘鉅 79 台，累計登記）。
 車高、車內零件位置是估計或照一般後置引擎低地板公車簡化的。
+企鵝的數字和來源寫在 `penguin/data.js` 最上面（2026-12-22 逐條查證）。
 
 ## 注音
 

@@ -58,8 +58,8 @@ export function startHome({cats, items, onOpen, lastId}) {
     }
     $('#hIntro').setAttribute('aria-label', L('看介紹', 'Watch the intro'));
     $('#hIntro').title = L('看介紹', 'Watch the intro');
-    $('#hPrev').setAttribute('aria-label', L('上一台', 'Previous'));
-    $('#hNext').setAttribute('aria-label', L('下一台', 'Next'));
+    $('#hPrev').setAttribute('aria-label', L('上一個', 'Previous'));
+    $('#hNext').setAttribute('aria-label', L('下一個', 'Next'));
     show(0, true);
     renderStrip();
     moveInd();
@@ -105,7 +105,7 @@ export function startHome({cats, items, onOpen, lastId}) {
     $('#hTot').textContent = '/ ' + String(items.length).padStart(2, '0');
     hero.innerHTML = `<img src="${x.img}" alt="" draggable="false">`;
     lab.innerHTML = `<small>${HP(x.brand)}</small><h1>${HP(x.name)}</h1>
-      <p class="meta"><b>${x.layers}</b>${H(L(STR.layers[0], ' ' + STR.layers[1]))}<i></i><b>${x.parts}</b>${H(L(STR.parts[0], ' ' + STR.parts[1]))}</p>
+      <p class="meta"><b>${x.layers}</b>${H(L(STR.layers[0], ' ' + STR.layers[1]))}<i></i><b>${x.parts}</b>${H(L((x.unit || STR.parts)[0], ' ' + (x.unit || STR.parts)[1]))}</p>
       <button class="cta" id="hGo">${ICON2.layers}<span>${HP(STR.look)}</span></button>`;
     $('#hGo').onclick = () => onOpen(x.id);
     for (const b of app.querySelectorAll('#strip .th')) b.classList.toggle('on', +b.dataset.i === S.i);

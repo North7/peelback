@@ -38,7 +38,7 @@ export const ICON = {
 
 const NUM = ['', '一', '二', '三', '四', '五', '六'];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const STR = {
+const STR0 = {
   brand: ['剝剝看', 'Peelback'],
   explode: ['拆開', 'Take apart'],
   assemble: ['組回去', 'Put back'],
@@ -84,6 +84,7 @@ export function startApp(V, opts = {}) {
   };
   const app = document.getElementById('app');
   const $ = (s) => app.querySelector(s);
+  const STR = {...STR0, ...V.str}; // 用詞可以自己換（企鵝是「剝開」不是「拆開」）
   const S = {
     exploded: false, layer: 0, variant: V.variants ? V.variants[0].id : null, xray: false, xrayK: 0, dimK: 0, selected: null, selT: 0,
     bounce: 0, lastInput: performance.now(), glow: null, glowT: 0, labelsOn: false,
@@ -125,7 +126,7 @@ export function startApp(V, opts = {}) {
 </header>
 <div class="drive" id="drive" hidden>
   ${(V.panel || []).map((r) => `<div><b id="${r.id}">0</b><span data-p="${r.id}"></span></div>`).join('')}
-  ${V.panelNote ? '<p class="ff" id="panelNote"></p>' : ''}
+  ${V.panelNote ? '<p class="ff" id="panelNote" style="grid-column: 1 / span ${V.panel.length}"></p>' : ''}
 </div>
 <nav class="stack" id="stack"><span class="stack-ind" id="stackInd"></span></nav>
 <div class="tag" id="tag" hidden><i></i><span></span></div>
@@ -356,9 +357,10 @@ ${
     accent.set(css('--accent'));
     // 頁面換成晚上／白天（右上角的日夜鍵）：3D 場景跟著換
     const dark = getTheme() === 'dark';
-    if (V.LIGHTS && S.night !== undefined && S.night !== dark) setNight(dark, {quiet: true});
+    if (S.night !== undefined && S.night !== dark) setNight(dark, {quiet: true});
     applyNight(S.nightK || 0);
   };
+  const v3Tint = new THREE.Color();
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   /** 白天到晚上：背景、地面、太陽變月光、環境光變暗、光暈變強。n 是 0（白天）到 1（晚上）。 */
   function applyNight(n) {
@@ -375,6 +377,16 @@ ${
     bloom.strength = 0.9 * n; // 白天不要光暈（車漆反光會暈開成一大片），晚上才讓燈發光
     bloom.enabled = n > 0.01;
     bloom.threshold = 4.5 + (1.0 - 4.5) * n;
+    // 車子自己要染的顏色（企鵝在水裡）：k 0～1、color、light 是陽光剩多少
+    const t = S.tint;
+    if (t?.k > 0.001) {
+      scene.background.lerp(v3Tint.copy(t.color).multiplyScalar(1 - 0.55 * n), t.k);
+      bgCol.copy(scene.background);
+      groundMat.uniforms.uBg.value.copy(scene.background);
+      const l = 1 + (t.light - 1) * t.k;
+      sun.intensity *= l;
+      scene.environmentIntensity *= l;
+    }
   }
   applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme, sig);
@@ -654,16 +666,20 @@ ${
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const dir = camera.position.clone().sub(controls.target).normalize();
-    if (dir.y < 0.6) {
+    // 站著的（企鵝）從側面看就好；車子要抬高一點才看得到裡面
+    const minY = C.tight ? 0.15 : 0.6;
+    if (dir.y < minY || (C.tight && dir.y > 0.45)) {
       const flat = Math.hypot(dir.x, dir.z) || 1;
       dir.x *= 0.8 / flat;
       dir.z *= 0.8 / flat;
-      dir.y = 0.6;
+      dir.y = minY;
     }
     dir.normalize();
     camera.up.set(0, 1, 0);
     let rv = (Math.max(size.y, size.z * 0.7, 1.2) * 0.75 + 0.6) * 1.15;
     let rh = (Math.max(size.x, size.z) * 0.55 + 0.6) * 1.15;
+    // tight：東西不大、又是直立的，貼著邊框就好，不要多留空
+    if (C.tight) (rv = size.y * 0.56 + 0.15), (rh = Math.hypot(size.x, size.z) * 0.48 + 0.15);
     // 直立的手機看長長的東西（飛機客艙、火車）：鏡頭轉到比較斜的角度，讓長的那一邊往畫面深處延伸，東西才不會縮成中間一小條；
     // 距離照這個角度實際投影出來的寬高算
     if (camera.aspect < 0.8 && size.x > 2.2 * Math.max(size.z, size.y)) {
@@ -742,7 +758,7 @@ ${
     const r = box.getSize(new THREE.Vector3()).length() / 2;
     const dir = camera.position.clone().sub(controls.target).normalize();
     const now = camera.position.distanceTo(controls.target);
-    const d = THREE.MathUtils.clamp(fitDistance(r * 1.4 + 1.6, r * 1.5 + 1.8), Math.min(9, now), now);
+    const d = C.tight ? Math.min(Math.max(now, 11), Math.max(4.5, fitDistance(r * 1.15 + 0.35))) : THREE.MathUtils.clamp(fitDistance(r * 1.4 + 1.6, r * 1.5 + 1.8), Math.min(9, now), now);
     view.wantTarget.copy(c);
     view.want = dir.multiplyScalar(d).add(c);
   };
@@ -796,7 +812,7 @@ ${
 
   // ---------- 車子自己的部分 ----------
   const ctx = {
-    THREE, scene, model, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
+    THREE, scene, model, camera, controls, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
     groundMat, ground, shade, shadeMat, bgCol, renderStack, renderTexts: () => renderTexts(), P, explodeLevel, ICON, hideSidecards, NL,
     get lang() {
       return getLang();
@@ -844,12 +860,12 @@ ${
   const anyLight = () => LG.some((g) => g.on);
   let lightToggle = () => {};
   function setNight(on, {quiet = false} = {}) {
-    if (!V.LIGHTS || S.night === on) return;
+    if (S.night === on) return;
     S.night = on;
     // 同一個白天／晚上：燈光面板切了，頁面也跟著換（記住這次的選擇）
     if ((getTheme() === 'dark') !== on) setTheme(on ? 'dark' : 'light');
     for (const b of app.querySelectorAll('#dayNight button')) b.classList.toggle('on', +b.dataset.n === (on ? 1 : 0));
-    moveSegInd($('#dayNight'));
+    if (V.LIGHTS) moveSegInd($('#dayNight'));
     if (!quiet) sayPair(on ? '天黑了，燈光看得比較清楚。' : '天亮了。', on ? 'It’s night now, so the lights are easy to see.' : 'It’s daytime again.');
   }
   /** 開關一組燈。第一次開燈時自動變晚上。 */
@@ -889,10 +905,11 @@ ${
     view.want = d.multiplyScalar(dist).add(view.wantTarget);
   };
   ctx.setNight = setNight;
+  // 一開始照頁面現在是白天還是晚上（沒有燈的，例如企鵝，也跟著日夜）
+  S.night = getTheme() === 'dark';
+  S.nightK = S.night ? 1 : 0;
+  if (!V.LIGHTS) applyNight(S.nightK);
   if (V.LIGHTS) {
-    // 一開始照頁面現在是白天還是晚上
-    S.night = getTheme() === 'dark';
-    S.nightK = S.night ? 1 : 0;
     $(`#dayNight button[data-n="${S.night ? 1 : 0}"]`).classList.add('on');
     applyNight(S.nightK);
     lightToggle = () => {
@@ -1104,7 +1121,7 @@ ${
     shadeMat.opacity = 0.22 * (1 - 0.65 * smooth(S.nightK || 0));
     ext.update?.(dt, ex);
     // 白天／晚上、每組燈的亮度（閃的燈照節奏）
-    if (V.LIGHTS) {
+    {
       S.nightK = approach(S.nightK, S.night ? 1 : 0, 2.2, dt);
       applyNight(smooth(S.nightK));
       const t = now / 1000;
@@ -1121,7 +1138,7 @@ ${
     S.selT += dt;
     S.bounce = Math.max(0, S.bounce - dt * 2.2);
     S.glowT = Math.max(0, S.glowT - dt);
-    S.dimK += ((S.selected || S.glowT > 0 ? 1 : 0) - S.dimK) * (1 - Math.exp(-dt * 6));
+    S.dimK += (((S.selected && !(V.noDim?.includes(S.selected) && !S.layer)) || S.glowT > 0 ? 1 : 0) - S.dimK) * (1 - Math.exp(-dt * 6));
     const pulse = 0.05 + 0.06 * (0.5 + 0.5 * Math.sin(S.selT * 3.2));
     const inLy = S.layer >= 1 && S.layer <= NL;
     for (const p of Object.values(model.parts)) {

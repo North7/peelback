@@ -13,6 +13,19 @@ const t2s = OpenCC.Converter({from: 'tw', to: 'cn'});
 
 // 台灣讀音（教育部重編國語辭典）和 pinyin-pro 預設不同、或它判錯的詞。key 用簡體，值是空白分隔的拼音。
 customPinyin({
+  // 企鵝（2026-12-22 對照教育部國語辭典簡編本）
+  血: 'xiě',
+  危: 'wéi',
+  肋骨: 'lè gǔ',
+  肝脏: 'gān zàng',
+  肾脏: 'shèn zàng',
+  内脏: 'nèi zàng',
+  肠子: 'cháng zi',
+  糊糊的: 'hú hú de',
+  摸得到: 'mō de dào',
+  站得直直的: 'zhàn de zhí zhí de',
+  撑得住: 'chēng de zhù',
+  只跳: 'zhǐ tiào',
   心脏: 'xīn zàng',
   // 剝：教育部國語辭典簡編本只有ㄅㄛ（「剝剝看」「剝開」都是ㄅㄛ），pinyin-pro 預設是大陸口語的 bāo
   剥: 'bō',
@@ -427,7 +440,7 @@ function toZhuyin(py) {
 }
 
 {
-  const FILES = ['kit', 'bus', 'plane', 'car', 'train'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
+  const FILES = ['kit', 'bus', 'plane', 'car', 'train', 'penguin'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
 // 收集原始碼裡所有中文字串（去掉註解）
 const CJK = /[㐀-鿿]+/g;
 const runs = new Set();

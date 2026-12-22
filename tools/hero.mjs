@@ -5,10 +5,10 @@ import {fileURLToPath} from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [, , out, bg, theme] = process.argv;
 const b = await chromium.launch({args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']});
-// 四台都從 Model Y 的方向拍：左前方、稍微高一點、車頭朝畫面左邊（2026-11-24 統一）
+// 四台車都從 Model Y 的方向拍：左前方、稍微高一點、車頭朝畫面左邊（2026-11-24 統一）
 const MY = [0.65, 0.28, -0.7];
-const views = {bus: MY, plane: MY, car: MY, train: MY};
-for (const v of (process.env.ONLY || 'bus,plane,car,train').split(',')) {
+const views = {bus: MY, plane: MY, car: MY, train: MY, penguin: [0.8, 0.12, -0.6]};
+for (const v of (process.env.ONLY || 'bus,plane,car,train,penguin').split(',')) {
   const p = await b.newPage({viewport: {width: 1600, height: 1000}});
   await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await p.goto('file://' + path.join(ROOT, 'dist/peelback.inline.html') + '#' + v);

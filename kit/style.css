@@ -161,7 +161,7 @@ html[data-lang="en"] .veh button, html[data-lang="en"] .card h2, html[data-lang=
 .chip:active { transform: scale(0.94); }
 .facts {
   margin-top: 4px; border-radius: 18px; padding: 16px 18px 14px;
-  width: min(340px, calc(100vw - 44px));
+  width: min(340px, calc(100vw - 44px)); box-sizing: content-box;
   animation: grow 0.45s var(--out);
 }
 .facts dl { margin: 0; display: grid; gap: 10px; }
@@ -797,6 +797,7 @@ html[data-lang="en"] .cta { font-family: var(--f-sans); }
 /* 電腦：開車的數字橫排一列（直的三行太高，下面的卡片會被擠到要捲動） */
 @media (min-width: 621px) {
   .drive { grid-auto-flow: column; column-gap: 22px; row-gap: 2px; }
+  .drive > div { grid-row: 1; }
   .drive .ff { grid-row: 2; grid-column: 1 / -1; }
 }
 .diffcard .card-head h2 { font-size: 24px; white-space: nowrap; }
@@ -948,3 +949,12 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
 .iskipload { position: absolute; top: max(20px, env(safe-area-inset-top, 0px)); right: max(22px, env(safe-area-inset-right, 0px)); }
 /* 介紹片點名零件時：名牌跟著零件快速跳，不要淡入淡出的延遲 */
 .icard.tour, .icard.tour .lead, .icard.tour .in { transition: none; }
+
+/* 企鵝潛到深海：背景變暗，標題改成白字 */
+.deep .title { --ink: #fff; --muted: rgba(255, 255, 255, 0.78); color: #fff; }
+.deep .title .round { color: #1d1c1a; }
+[data-theme="dark"] .deep .title .round { color: #fff; }
+@media (max-width: 620px) { .title .facts { box-sizing: border-box; } }
+/* 展廳下面的小圖：直的（企鵝）不要超出格子 */
+.th img { min-height: 0; height: 100%; width: 100%; }
+.th { grid-template-rows: minmax(0, 1fr); }

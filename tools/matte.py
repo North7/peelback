@@ -4,8 +4,8 @@
 import sys
 from PIL import Image, ImageChops, ImageMath
 
-black, white, out = sys.argv[1:4]
-for v in ('bus', 'plane', 'car', 'train'):
+black, white, out = sys.argv[1:4]  # 後面可以再加名字，只做那幾張
+for v in sys.argv[4:] or ('bus', 'plane', 'car', 'train', 'penguin'):
     b = Image.open(f'{black}/{v}_light.png').convert('RGB')
     w = Image.open(f'{white}/{v}_light.png').convert('RGB')
     top = max(w.getpixel((2, 2)))  # 白底拍出來不是純白（色調映射）
@@ -15,6 +15,7 @@ for v in ('bus', 'plane', 'car', 'train'):
     rgb = [ImageMath.lambda_eval(lambda a: a['convert'](a['min'](a['c'] * 255 / a['max'](a['al'], 1), 255), 'L'), c=c, al=alpha) for c in b.split()]
     im = Image.merge('RGBA', (*rgb, alpha))
     im = im.crop(alpha.point(lambda x: 255 if x > 8 else 0).getbbox())
-    im = im.resize((900, round(im.height * 900 / im.width)), Image.LANCZOS)
-    im.save(f'{out}/{v}.webp', quality=88, method=6)
+    k = min(900 / im.width, 820 / im.height)  # 直的（企鵝）照高度
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    im.save(f'{out}/{v}.webp', quality=80 if v == 'penguin' else 88, method=6)
     print(v, im.size)

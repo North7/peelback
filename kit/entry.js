@@ -1,4 +1,4 @@
-// 剝剝看（Peelback）：入口是展廳（#），走進一台車是 #bus、#plane、#car、#train，介紹片是 #intro。
+// 剝剝看（Peelback）：入口是展廳（#），走進一台車是 #bus、#plane、#car、#train、#penguin，介紹片是 #intro。
 // 第一次來（還沒看過介紹）先到 #intro，看完或按「進展廳」「跳過」回展廳；展廳左上角可以再看一次。
 // 要加新的一台：在 CATALOG 加一筆、在 VEHICLES 放它的定義；新的分類加在 CATS。
 import {startApp} from './app.js';
@@ -11,12 +11,14 @@ import bus, {BUS_ICON} from '../bus/vehicle.js';
 import plane, {PLANE_ICON} from '../plane/vehicle.js';
 import car, {CAR_ICON} from '../car/vehicle.js';
 import train, {TRAIN_ICON} from '../train/vehicle.js';
+import penguin, {PENGUIN_ICON} from '../penguin/vehicle.js';
 import IMG_BUS from './img/bus.webp';
 import IMG_PLANE from './img/plane.webp';
 import IMG_CAR from './img/car.webp';
 import IMG_TRAIN from './img/train.webp';
+import IMG_PENGUIN from './img/penguin.webp';
 
-const VEHICLES = {bus, plane, car, train};
+const VEHICLES = {bus, plane, car, train, penguin};
 const SVG = (inner) => `<svg viewBox="0 0 24 24">${inner}</svg>`;
 const CATS = [
   {id: 'all'},
@@ -24,6 +26,7 @@ const CATS = [
   {id: 'plane', name: ['飛機', 'Planes'], icon: PLANE_ICON},
   {id: 'car', name: ['汽車', 'Cars'], icon: CAR_ICON},
   {id: 'train', name: ['火車', 'Trains'], icon: TRAIN_ICON},
+  {id: 'animal', name: ['動物', 'Animals'], icon: PENGUIN_ICON},
   {id: 'ship', soon: true, name: ['船', 'Ships'], icon: SVG('<path d="M3 15.5l2.2 4.5h13.6l2.2-4.5L12 13z"/><path d="M6.5 14.4V9h11v5.4M12 9V4.5"/>')},
 ];
 const nParts = (V) => Object.keys(V.PARTS).length;
@@ -32,6 +35,7 @@ const CATALOG = [
   {id: 'plane', cat: 'plane', no: '02', brand: ['星宇航空', 'STARLUX'], name: ['A350-1000', 'A350-1000'], img: IMG_PLANE},
   {id: 'car', cat: 'car', no: '03', brand: ['特斯拉', 'Tesla'], name: ['Model Y', 'Model Y'], img: IMG_CAR},
   {id: 'train', cat: 'train', no: '04', brand: ['台灣高鐵', 'Taiwan High Speed Rail'], name: ['700T', '700T'], img: IMG_TRAIN},
+  {id: 'penguin', cat: 'animal', no: '05', brand: ['南極', 'Antarctica'], name: ['皇帝企鵝', 'Emperor penguin'], img: IMG_PENGUIN, unit: ['個部位', 'body parts']},
 ].map((x) => ({...x, icon: CATS.find((c) => c.id === x.cat).icon, layers: VEHICLES[x.id].LAYERS.length, parts: nParts(VEHICLES[x.id])}));
 // 還沒有任何一台的分類先不顯示（火車、船做好再打開）
 const SHOWN_CATS = CATS.filter((c) => c.id === 'all' || CATALOG.some((x) => x.cat === c.id));
