@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {buildTrain, SEATS, R_WHEEL, SCALE, CAR_X, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {smooth, HP} from '../kit/app.js';
+import {creditLine} from '../kit/credits.js';
 
 export const TRAIN_ICON = '<svg viewBox="0 0 24 24"><path d="M2.5 16.5h13.2c2.8 0 5.8-1.6 5.8-3.6 0-2.4-3.6-4.4-8.5-4.4H2.5z"/><path d="M2.5 12.2h10.8"/><path d="M15 9.2l2.3 2.6"/><path d="M2.5 20h19"/></svg>';
 const ICONS = {
@@ -44,7 +45,7 @@ export default {
       ${row(['重量', 'Weight'], `<b>${SPEC.weight}</b> ${HP(['公噸', 'tonnes'])}`, [`差不多 ${Math.round(SPEC.weight / SPEC.busT)} 台公車那麼重`, `As heavy as about ${Math.round(SPEC.weight / SPEC.busT)} buses`])}
     </dl>
     <p class="src">${HP(['尺寸、重量、馬達、編組取自維基百科（引用川崎重工和 JRTR 的資料）；每一節的座位照高鐵官網的座位圖排；座椅的顏色和花紋照車廂的照片。集電弓、馬達、車頭燈的樣子是簡化的示意；主變壓器、主變流器、輔助電源放在哪幾節，高鐵沒有公布，是照 700T 的原型日本 700 系的放法推的。', 'Size, weight, motors and formation are from Wikipedia (citing Kawasaki and JRTR); the seats in every car follow THSR’s official seat maps; seat colors and patterns follow photos of the cars. The pantographs, motors and headlights are simplified. THSR hasn’t published which cars carry the main transformers, converters and auxiliary power, so their places follow the Japanese 700 Series the 700T is based on.'])}</p>
-    <p class="src credit">3D：“THSR 700T / Interior (Locomotive 01)”・“Taiwan HSR700T / Interior (Cabin 02)” by Basic Hsu（CC BY 4.0）・Sketchfab</p>`;
+    ${creditLine('train', HP)}`;
   },
   LAYERS: [
     {name: ['火車外面', 'Outside'], ids: ['nose', 'body', 'windows']},

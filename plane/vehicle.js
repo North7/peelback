@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {buildPlane, SCALE, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {smooth, approach, HP} from '../kit/app.js';
+import {creditLine} from '../kit/credits.js';
 
 export const PLANE_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.2.8 1.2 2v5l7.3 4.2v2l-7.3-2.2v4.6l2.3 1.7v1.6L12 20.3l-3.5 1.1v-1.6l2.3-1.7v-4.6l-7.3 2.2v-2l7.3-4.2v-5c0-1.2.4-2 1.2-2z"/></svg>';
 const ICONS = {
@@ -38,7 +39,8 @@ export default {
       ${row(['飛多遠', 'Range'], `<b>16,100</b> ${HP(['公里', 'km'])}`)}
       ${row(['輪子', 'Wheels'], `<b>${SPEC.wheels}</b>`)}
     </dl>
-    <p class="src">${HP(['尺寸、重量、引擎、油量取自空中巴士公開的規格；座位照星宇航空公布的配置；空山金塗裝照實機照片做。客艙、貨艙、起落架艙的位置是簡化過的，不是原廠圖。', 'Size, weight, engines and fuel are from Airbus’s published specs; seats follow STARLUX’s published layout; the Airsorayama Gold paint follows photos of the real plane. The cabin, cargo holds and gear bays are simplified, not factory drawings.'])}</p>`;
+    <p class="src">${HP(['尺寸、重量、引擎、油量取自空中巴士公開的規格；座位照星宇航空公布的配置；空山金塗裝是藝術家空山基和星宇航空合作的設計，這裡照實機照片畫。客艙、貨艙、起落架艙的位置是簡化過的，不是原廠圖。', 'Size, weight, engines and fuel are from Airbus’s published specs; seats follow STARLUX’s published layout; the Airsorayama Gold livery was designed by artist Hajime Sorayama with STARLUX and is redrawn here from photos. The cabin, cargo holds and gear bays are simplified, not factory drawings.'])}</p>
+    ${creditLine('plane', HP)}`;
   },
   LAYERS: [
     {name: ['飛機外面', 'Outside the plane'], ids: ['nose', 'fuselage', 'doors', 'tailcone', 'fin', 'rudder', 'stab', 'elevator', 'antennas', 'pitot']},

@@ -2,6 +2,7 @@
 // 之後每一類可以有好幾台（飛機好幾種、公車好幾種…），只要在 entry.js 的 CATALOG 多加一筆。
 import {L, H, HP, getLang, setLang} from './i18n.js';
 import {LOGO} from './logo.js';
+import {SITE_CREDITS, LINK} from './credits.js';
 import {sysMenu, bindSys, ICON2, spring} from './ui.js';
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -13,6 +14,7 @@ const STR = {
   soon: ['即將推出', 'Coming soon'],
   soonSay: ['這一類還在做，很快就會放上來。', 'We’re still building these. They’ll be here soon.'],
   more: ['更多', 'More'],
+  unofficial: ['非官方作品', 'Unofficial'],
 };
 
 /**
@@ -48,6 +50,7 @@ export function startHome({cats, items, onOpen, lastId}) {
     <div class="hlabel" id="hLabel"></div>
   </section>
   <div class="strip" id="strip"></div>
+  <a class="hcred" id="hCred" href="${SITE_CREDITS}" target="_blank" rel="noopener"></a>
 </div>`;
 
   function renderTexts() {
@@ -56,6 +59,7 @@ export function startHome({cats, items, onOpen, lastId}) {
       const c = cats.find((x) => x.id === b.dataset.c);
       b.querySelector('span').innerHTML = HP(c.id === 'all' ? STR.all : c.name);
     }
+    $('#hCred').innerHTML = `${HP(STR.unofficial)}・<span class="u">${HP(LINK)}</span>`;
     $('#hIntro').setAttribute('aria-label', L('看介紹', 'Watch the intro'));
     $('#hIntro').title = L('看介紹', 'Watch the intro');
     $('#hPrev').setAttribute('aria-label', L('上一個', 'Previous'));

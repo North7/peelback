@@ -2,6 +2,7 @@
 import {buildCar, R_TIRE, SCALE, preload} from './model.js';
 import {PARTS, SPEC, partText, tireCirc} from './data.js';
 import {smooth, HP} from '../kit/app.js';
+import {creditLine} from '../kit/credits.js';
 
 export const CAR_ICON = '<svg viewBox="0 0 24 24"><path d="M3 15.5v-2.2c0-1 .6-1.8 1.6-2.1l2.4-.7 2.6-3a3 3 0 0 1 2.3-1h3.4a3 3 0 0 1 2.4 1.2l2.1 2.8 1 .4c.7.3 1.2 1 1.2 1.8v2.8"/><path d="M3 15.5h18"/><circle cx="7.3" cy="16.5" r="1.9"/><circle cx="16.7" cy="16.5" r="1.9"/><path d="M7.5 10.5h9.5"/></svg>';
 const ICONS = {
@@ -30,7 +31,7 @@ export default {
       ${row(['馬達', 'Motors'], `<b>2</b>`, ['前面一個、後面一個，四輪都出力', 'One front, one rear: all-wheel drive'])}
     </dl>
     <p class="src">${HP(['尺寸、馬達、懸吊、前後車廂容量取自特斯拉台灣版車主手冊；電池在地板下的位置照特斯拉緊急救援手冊，大小是照手冊的圖按軸距量的（特斯拉沒有公布）；電池容量是報導的數字。底盤和電池的外形借用 Model X 底盤、Model S 電池的模型，照這些位置和大小擺。', 'Size, motors, suspension and trunk space are from Tesla’s Taiwan owner’s manual. The battery’s place under the floor follows Tesla’s emergency response guide, and its size is measured from the guide’s drawing against the wheelbase (Tesla doesn’t publish it); battery capacity is from news reports. The chassis and battery shapes borrow Model X chassis and Model S battery models, placed to match.'])}</p>
-    <p class="src credit">3D：“2025 Tesla Model Y” by BloxBloger（CC BY-NC 4.0）・“Tesla Model X chassis” by Michael Zhang・“Tesla Batterie Pack V2” by AniMtrX・“Tesla Front / Rear Small Drive Unit” by tangentinnovationgroup（CC BY 4.0）・Sketchfab</p>`;
+    ${creditLine('car', HP)}`;
   },
   LAYERS: [
     {name: ['車子外面', 'Outside'], ids: ['front', 'hood', 'windshield', 'roof', 'doors', 'mirrors', 'liftgate', 'rear', 'body']},

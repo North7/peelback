@@ -23,18 +23,31 @@
 
 ## 3D 模型的來源（姓名標示）
 
-- 特斯拉 Model Y 外殼、車內：“2025 Tesla Model Y” by BloxBloger，Sketchfab，CC BY-NC 4.0（非商業使用）
-- 汽車底盤：“Tesla Model X chassis” by Michael Zhang（beyond.zht），Sketchfab，CC BY 4.0
-- 汽車電池：“Tesla Batterie Pack V2” by AniMtrX，Sketchfab，CC BY 4.0
-- 汽車前後馬達：“Tesla Front / Rear Small Drive Unit” by tangentinnovationgroup，Sketchfab，CC BY 4.0
+名單寫在 `kit/credits.js`（作品名照下載檔附的 license.txt，作者寫現在的名字），「資料」小卡和 https://peelback.aronlab.dev/credits 都從那裡來；換模型時兩邊會一起改。
+下面這些都改過：拆成零件，調整了大小和顏色。
+
+- 特斯拉 Model Y 外殼、車內：[2025 Tesla Model Y](https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74) by BloxBloger，**[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)（只能非商業使用）**
+- 其他都是 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)：
+  - 汽車底盤：[Tesla ModelX chassis](https://sketchfab.com/3d-models/tesla-modelx-chassis-c33162ad8de946f98ff604017f71b2da) by Michael Zhang
+  - 汽車電池：[Tesla Batterie Pack V2](https://sketchfab.com/3d-models/tesla-batterie-pack-v2-2c31307729b74bbfbc150f4e6f93a54e) by AniMtrX
+  - 汽車前馬達：[Tesla Front Small Drive Unit](https://sketchfab.com/3d-models/tesla-front-small-drive-unit-5a7ef5ea984544a29f584f53dee67753) by Altrous（下載時叫 tangentinnovationgroup）
+  - 汽車後馬達：[Tesla Rear Small Drive- Model X](https://sketchfab.com/3d-models/tesla-rear-small-drive-model-x-3d2a2cd4131a4044805f5725ea560992) by Altrous（下載時叫 tangentinnovationgroup）
+  - 飛機機翼、尾翼、舵面、機頭機尾外殼：[A350 V4](https://sketchfab.com/3d-models/a350-v4-257f54a3e1f544618682637d7bf028cf) by Newbie99999993（機身中段照它量的尺寸用程式畫）
+  - 飛機引擎：[Roll Royce Trent XWB Engine](https://sketchfab.com/3d-models/roll-royce-trent-xwb-engine-f9bf20b45f64400a98d2d5ec7ec2bfce) by hakai315（下載時叫 hikami3150）
+  - 飛機起落架：[A350-1000 Landing Gear](https://sketchfab.com/3d-models/a350-1000-landing-gear-92ef171f3c4a4029a2a2ebb241d15a0d) by N.S STUDIOS
+  - 高鐵 700T 車頭、客車廂：[THSR 700T / Interior (Locomotive 01)](https://sketchfab.com/3d-models/thsr-700t-interior-locomotive-01-42b78950675942cb871904f69006783f)、[Taiwan HSR700T / Interior (Cabin 02)](https://sketchfab.com/3d-models/taiwan-hsr700t-interior-cabin-02-60721f1bd93e4ad9a94908f894709572) by Basic Hsu（照實車尺寸校正；座位照高鐵官網座位圖另外排）
+
+自己做的：
+
 - 公車外殼、座椅：自己在 Blender 建（tools/bus_build.py），尺寸照弘鉅汽車公開規格，外型照維基共享資源上臺北客運的實車照片
-- 飛機機翼、尾翼、舵面、機頭機尾外殼：“A350 V4” by Newbie99999993，Sketchfab，CC BY 4.0（機身中段照它量的尺寸用程式畫）
-- 飛機引擎：“Roll Royce Trent XWB Engine” by hakai315，Sketchfab，CC BY 4.0
-- 飛機起落架：“A350-1000 Landing Gear” by N.S STUDIOS，Sketchfab，CC BY 4.0
-- 高鐵 700T 車頭、客車廂（外殼、轉向架、車廂內裝、駕駛室）：“THSR 700T / Interior (Locomotive 01)”、“Taiwan HSR700T / Interior (Cabin 02)” by Basic Hsu（Hsu.Pei.Ge），Sketchfab，CC BY 4.0（照實車尺寸校正；座位照高鐵官網座位圖另外排）
-- 公車、飛機：用程式自己畫的
+- 公車、飛機其他的部分：用程式自己畫的
 - 皇帝企鵝：自己在 Blender 用程式建，沒有用別人的模型。外型照維基共享資源的實拍照片，骨頭照博物館骨架照片，肌肉和內臟照一般鳥類簡化。
   `tools/penguin_build.py` 建模（約九萬片羽毛）→ `tools/penguin_export.py` 減面、把羽絲畫成貼圖、挑 5.7 萬片羽片，輸出 `penguin/sk/`；`tools/penguin_render.py` 出效果圖
+
+「空山金」塗裝是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。
+
+這是非官方作品，和台北客運、星宇航空、空中巴士、勞斯萊斯、特斯拉、台灣高鐵都沒有合作關係；名稱和標誌屬於各自的公司。
+這個倉庫沒有開放授權：借用的模型（`car/sk/`、`plane/sk/`、`train/sk/`）照上面各自的 CC 授權，其他是 Aron 做的。
 
 原始下載檔不在這個倉庫（`ref/` 只留在本機）；`car/sk/` 是拆成零件、壓縮過的版本（`tools/sk_export.py`、`tools/sk_parts.py`）。
 

@@ -29,7 +29,7 @@ const bundle = (split) =>
     minify: !process.env.DEBUG,
     write: false,
     target: 'es2022',
-    legalComments: 'none',
+    legalComments: 'eof', // three.js 的版權聲明要留著（MIT 授權的條件）
     logLevel: 'warning',
     outdir: path.join(ROOT, 'dist'),
     assetNames: 'assets/[name]-[hash]',
@@ -50,6 +50,7 @@ const css = fs.readFileSync(path.join(ROOT, 'kit/style.css'), 'utf8');
 const TITLE = TITLES[name];
 const {FAVICON} = await import('../kit/logo.js');
 const {LOADER} = await import('../kit/loader.js');
+const {MODELS, LICENSES, CHANGED, UNOFFICIAL, ext} = await import('../kit/credits.js');
 // 網頁一打開就先照存著的日夜設定上色、放載入的輪子（程式還在下載時不要一片空白，也不要先白後黑閃一下）
 // 分享到 LINE、Facebook、iMessage 的預覽：標題、一句話、預覽圖（public/og.png，用 tools/og.mjs 產生）。
 // 沒有這些時 LINE 會抓頁面上第一段字，抓到的是載入畫面的「0%」。#intro 和首頁是同一頁，# 後面不會送到伺服器，兩個網址都吃這一份。
@@ -111,6 +112,44 @@ for (const dir of ['dist/assets', 'public/assets']) {
   for (const f of assets) fs.writeFileSync(path.join(ROOT, dir, path.basename(f.path)), f.contents);
 }
 if (!tag) fs.writeFileSync(path.join(ROOT, 'public/index.html'), full);
+// 來源與授權（https://peelback.aronlab.dev/credits）：借用的模型、程式庫的授權全文，名單在 kit/credits.js
+{
+  const both = ([zh, en]) => `<p>${zh}<br><span lang="en">${en}</span></p>`;
+  const NAMES = {plane: ['飛機 A350-1000', 'Airplane'], car: ['汽車 Model Y', 'Car'], train: ['高鐵 700T', 'High-speed train']};
+  const mit = fs.readFileSync(path.join(DEPS, 'three/LICENSE'), 'utf8').trim();
+  const fflate = fs.readFileSync(path.join(DEPS, 'three/examples/jsm/libs/fflate.module.js'), 'utf8').match(/^\/\*![\s\S]*?\*\//)[0];
+  const credits = wrap(`<title>來源與授權・${TITLE}</title>
+${ICONLINK}
+${BOOT_THEME}
+${FONTS}
+<style>
+:root { --bg: #f3f1ec; --ink: #1a1b1d; --muted: #66625a; --line: #d9d4c9; }
+[data-theme="dark"] { --bg: #0d1010; --ink: #eceded; --muted: #9a9d9d; --line: #2a2e2e; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.8 "Inter Tight", "Noto Sans TC", sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 40px 22px 80px; }
+h1 { font-size: 30px; line-height: 1.3; margin: 28px 0 8px; } h2 { font-size: 18px; margin: 40px 0 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+h1 span, h2 span { font-weight: 500; color: var(--muted); margin-left: 6px; } p { margin: 8px 0; } p span, .by { color: var(--muted); }
+ul { list-style: none; margin: 0; padding: 0; } li { margin: 12px 0; overflow-wrap: anywhere; }
+a { color: inherit; text-underline-offset: 3px; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 500 12px/1.7 "JetBrains Mono", monospace; color: var(--muted); }
+</style>
+<div id="app"><main>
+<a href="./">剝剝看 Peelback</a>
+<h1>來源與授權 <span lang="en">Credits and licenses</span></h1>
+${both(UNOFFICIAL)}
+${Object.entries(MODELS).map(([id, list]) => `<h2>${NAMES[id][0]} <span lang="en">${NAMES[id][1]}</span></h2><ul>${list.map((x) => `<li>${ext(x.url, x.title)}<br><span class="by">${ext(x.authorUrl, x.author)}・Sketchfab・${ext(LICENSES[x.lic][1], LICENSES[x.lic][0])}</span></li>`).join('')}</ul>`).join('\n')}
+${both(CHANGED)}
+${both(['CC BY-NC 的模型只能用在非商業的地方。', 'Models under CC BY-NC may be used for non-commercial purposes only.'])}
+<h2>飛機塗裝 <span lang="en">Airplane livery</span></h2>
+${both(['「空山金」是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。', 'Airsorayama Gold was designed by artist Hajime Sorayama with STARLUX; it is redrawn here from photos.'])}
+<h2>自己做的 <span lang="en">Made for this site</span></h2>
+${both(['公車的外殼和座椅、皇帝企鵝、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the emperor penguin, the sounds and all other generated parts are by Aron.'])}
+<h2>程式庫 <span lang="en">Software</span></h2>
+<p>three.js</p><pre>${mit}</pre>
+<p>fflate</p><pre>${fflate.replace(/</g, '&lt;')}</pre>
+</main></div>
+`);
+  fs.writeFileSync(path.join(ROOT, 'public/credits.html'), credits);
+}
 const kb = (n) => (n / 1024).toFixed(0) + ' KB';
 console.log(`dist/${name}.html ${kb(full.length)} + assets ${assets.length} files ${kb(assets.reduce((a, f) => a + f.contents.length, 0))}；inline ${kb(jsInline.length)}`);
 }
