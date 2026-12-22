@@ -57,7 +57,7 @@ def body_tex(size=2048, ssaa=2):
             c_ = np.cumsum(np.pad(A, [(r + 1, r) if q == ax else (0, 0) for q in range(2)], 'wrap' if ax else 'edge'), axis=ax, dtype=np.float64); n = A.shape[ax]
             A = ((np.take(c_, range(2 * r + 1, n + 2 * r + 1), ax) - np.take(c_, range(0, n), ax)) / (2 * r + 1)).astype(np.float32)
         return A
-    ao = np.clip(1 - (blur(z, 7) - z) * 520, .45, 1.08); col = col * ao[..., None]
+    z = np.maximum(z, blur(z, 9) - .00035); lum = blur(col.mean(-1), 9); lo = .55 + .34 * np.clip((lum - .25) / .4, 0, 1); ao = np.clip(1 - (blur(z, 7) - z) * 520 * (1.25 - lo), lo, 1.06); col = col * ao[..., None]  # 白羽毛的縫很淡，不要變成黑線
     m = np.stack([np.linalg.norm(np.gradient(surf(vg, np.full(700, 1.3)), axis=0), axis=1)]) * 700; mv = np.interp(np.linspace(0, 1, W), vg, m[0]); mt = np.maximum(ring(np.linspace(0, 1, W))[:, 4], .02) * 2 * PI
     z = blur(z, 1); gy = np.gradient(z, axis=0) * W / np.maximum(mv, .3)[:, None]; gx = (np.roll(z, -1, 1) - np.roll(z, 1, 1)) / 2 * W / mt[:, None]; k_ = .8
     n = np.stack([-gx * k_, -gy * k_, np.ones_like(z)], -1); n /= np.linalg.norm(n, axis=-1)[..., None]
@@ -115,8 +115,10 @@ for n in ('head', 'belly', 'back', 'down_front', 'down_rear', 'fat_front', 'fat_
 n0 = len(PIECES)
 shell('head', .0, V_NECK, -PI, PI, D1 * .7, 0, M_FEATHER, 1, 'head', (.06, 0, .22), nv=52, nt=64, m_in=M_INNER)
 PIECES[-1][0].data.flip_normals()  # 頭是從最上面開始的整圈，面會朝內
-shell('belly', V_NECK, 1, lambda v: -th_split(v), th_split, D1, 0, M_FEATHER, 1, 'belly', (.38, 0, 0), nv=72, nt=48, m_in=M_INNER)
-shell('back', V_NECK, 1, th_split, lambda v: 2 * PI - th_split(v), D1, 0, M_FEATHER, 1, 'back', (-.38, 0, 0), nv=72, nt=48, m_in=M_INNER)
+shell('belly', V_NECK - .008, 1, lambda v: -th_split(v), th_split, D1, .0004, M_FEATHER, 1, 'belly', (.38, 0, 0), nv=72, nt=48, m_in=M_INNER)
+shell('back', V_NECK - .008, 1, lambda v: th_split(v) - .03, lambda v: 2 * PI - th_split(v) + .03, D1, .0008, M_FEATHER, 1, 'back', (-.38, 0, 0), nv=72, nt=48, m_in=M_INNER)
+for q in PIECES[-3:]:  # 切口那一圈也用羽毛的顏色，接縫才不會露出淺色的線
+    me = q[0].data; nq = {'head': (52, 64), 'belly': (72, 48), 'back': (72, 48)}[q[0].name]; k = 2 * (nq[0] - 1) * (nq[1] - 1); mi = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); mi[k:] = 0; me.polygons.foreach_set('material_index', mi)
 for nm, a, b, sgn in (('front', -H2, H2, 1), ('rear', H2, 3 * H2, -1)):
     shell('down_' + nm, V0, .985, a, b, D2, D1 + .001, M_DOWN, 2, 'down', (.46 * sgn, 0, .0), nv=52, nt=36); shell('fat_' + nm, V0, .975, a, b, D3, D2 + .001, M_FAT, 2, 'fat', (.23 * sgn, 0, .0), nv=52, nt=36)
 for o, l, p, e in PIECES[n0:]: o['layer'] = l; o['part'] = p; o['ex'] = [float(x) for x in e]

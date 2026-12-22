@@ -327,6 +327,17 @@ ${
   gtao.enabled = false;
   gtao.updateGtaoMaterial({radius: V.ao ?? 0.3, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false});
   gtao.updatePdMaterial({lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 16});
+  // 標了 userData.noAO 的（企鵝的羽片、水裡的泡泡、極光）不算縫隙陰影：這一道用的是另一種材質，會把收起來的羽片也畫出來，變成一粒一粒的灰斑
+  const hideForAO = gtao._overrideVisibility.bind(gtao);
+  gtao._overrideVisibility = () => {
+    hideForAO();
+    scene.traverse((o) => {
+      if (o.userData.noAO && o.visible) {
+        o.visible = false;
+        gtao._visibilityCache.push(o);
+      }
+    });
+  };
   composer.addPass(gtao);
   composer.addPass(
     new Toggle(() => {
@@ -812,7 +823,7 @@ ${
 
   // ---------- 車子自己的部分 ----------
   const ctx = {
-    THREE, scene, model, camera, controls, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
+    THREE, scene, model, camera, controls, canvas, S, $, app, sig, later, say, sayPair, sound, select, setLayer, setBtn, layerOf, present, resize, goHome,
     groundMat, ground, shade, shadeMat, bgCol, renderStack, renderTexts: () => renderTexts(), P, explodeLevel, ICON, hideSidecards, NL,
     get lang() {
       return getLang();

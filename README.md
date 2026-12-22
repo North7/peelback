@@ -42,7 +42,7 @@
 - 公車外殼、座椅：自己在 Blender 建（tools/bus_build.py），尺寸照弘鉅汽車公開規格，外型照維基共享資源上臺北客運的實車照片
 - 公車、飛機其他的部分：用程式自己畫的
 - 皇帝企鵝：自己在 Blender 用程式建，沒有用別人的模型。外型照維基共享資源的實拍照片，骨頭照博物館骨架照片，肌肉和內臟照一般鳥類簡化。
-  `tools/penguin_build.py` 建模（約九萬片羽毛）→ `tools/penguin_export.py` 減面、把羽絲畫成貼圖、挑 5.7 萬片羽片，輸出 `penguin/sk/`；`tools/penguin_render.py` 出效果圖
+  `tools/penguin_build.py` 建模（約九萬片羽毛）→ `tools/penguin_export.py` 減面、把羽絲畫成貼圖、挑 5.7 萬片羽片，輸出 `penguin/sk/`（平常只看羽絲貼圖加輪廓一圈絨毛，靠很近才長出羽片，不然會閃亮點）；`tools/penguin_render.py` 出效果圖
 
 「空山金」塗裝是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。
 

@@ -78,7 +78,7 @@ export default {
     const {model, S, $, scene, THREE, sound, sayPair, setBtn, later} = ctx;
     chickOn = false;
     const still = matchMedia('(prefers-reduced-motion: reduce)');
-    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, idleT: 0, chickT: -1};
+    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1};
     const mid = 0.53; // 放平的時候繞著身體中間轉
     const water = {shallow: new THREE.Color('#5fb4cf'), deep: new THREE.Color('#0a2238'), c: new THREE.Color()};
     S.tint = {k: 0, color: water.c, light: 1};
@@ -127,6 +127,7 @@ export default {
     surf.rotation.x = Math.PI / 2;
     for (const o of [dots, bubs, fish, surf]) {
       o.frustumCulled = false;
+      o.userData.noAO = true;
       sea.add(o);
     }
     const M = new THREE.Matrix4(), q0 = new THREE.Quaternion(), qv = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0);
@@ -148,6 +149,7 @@ export default {
     const aurora = new THREE.Mesh(new THREE.CylinderGeometry(58, 58, 26, 160, 1, true), auroraM);
     aurora.position.y = 12;
     aurora.frustumCulled = false;
+    aurora.userData.noAO = true;
     scene.add(aurora);
 
     // 晚上：正面一點月光，背後一點極光的綠
@@ -255,7 +257,7 @@ export default {
         // 腳往後收
         for (const f of model.pivots.feet) f.g.rotation.z = -78 * DEG * k + Math.sin(F.t * 2.2 + f.side) * 0.06 * k * wob;
         // 脖子：游泳往前看；有寶寶時低頭看牠
-        let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 58 : 84) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
+        let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 54 : 74) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
         if (ex > 0.02 && S.layer) bT = 0;
         F.bend = Math.abs(bT - F.bend) < 0.003 ? bT : approach(F.bend, bT, S.layer ? 9 : 2.6, dt);
         const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
@@ -275,9 +277,12 @@ export default {
           f.im.visible = g > 0.03;
         }
 
-        // 羽片在畫面上只剩幾個像素時，改看平均顏色，才不會一閃一閃的
-        const px = (0.045 * innerHeight) / (2 * ctx.camera.position.distanceTo(ctx.controls.target) * Math.tan(16 * DEG));
-        model.uFar.value = 1 - smooth((px - 6) / 12);
+        // 一片羽毛在畫面上夠大（真的像素大約 40 以上）才長出來；之前只看貼圖和輪廓那一圈絨毛
+        const px = (0.045 * ctx.canvas.height) / (2 * ctx.camera.position.distanceTo(ctx.controls.target) * Math.tan(16 * DEG));
+        F.close = px > (F.close ? 36 : 42); // 有一點緩衝，才不會在邊界來回切
+        F.far = approach(F.far, F.close ? 0 : 1, 9, dt);
+        model.uFar.value = F.far;
+        model.uSoft.value = (1 - 0.8 * smooth(S.nightK || 0)) * S.tint.light;
 
         // ---- 水 ----
         const dk = smooth(F.depth / 260);

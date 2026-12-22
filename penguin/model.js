@@ -16,7 +16,7 @@ export async function preload(onp) {
 }
 export const SCALE = 4;
 const PIVOT = {wings: [0, 0.79, 0.118], wingBones: [0, 0.79, 0.118], feet: [-0.012, 0.062, 0.067]}; // 肩膀、腳踝（右邊；左邊 z 相反）
-const LAYER_IN = ['down', 'fat', 'neckMuscle', 'skull', 'neckBones', 'windpipe', 'gullet']; // 脖子彎的時候裡面也要跟著彎的
+const NO_BEND = ['wings', 'wingBones', 'feet', 'tail', 'chick']; // 脖子彎的時候不用跟著彎形狀的（翅膀是整支跟著肩膀移）
 
 const arr = (T, off, n) => new T(BIN.buffer, BIN.byteOffset + off, n);
 function dequant(g, n) {
@@ -96,7 +96,35 @@ export function buildPenguin() {
     if (['foot', 'claw', 'beak', 'beak_plate'].includes(name)) Object.assign(m, {map: T.skin, normalMap: T.skinN}), m.color.set('#ffffff');
     if (name === 'air') Object.assign(m, {transparent: true, opacity: d.alpha, depthWrite: false});
     if (name === 'eye' || name === 'chick_eye') m.envMapIntensity = 1.6;
+    if (SOFT.includes(name)) soften(m, name);
     return (mats[name] = m);
+  };
+  // 絨毛感：不要亮點（沒有鏡面反光），邊緣有一圈柔柔的光；沒有自己貼圖的（翅膀、褲管、尾巴、寶寶）借身體的羽絲紋路
+  const SOFT = ['feather', 'flipper', 'white_feather', 'black_feather', 'chick', 'down'];
+  const uSoft = {value: 1}; // 那圈柔光的強度（晚上、深海調小）
+  const soften = (m, name) => {
+    const detail = name !== 'feather';
+    m.roughness = 1;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uDet = {value: T.feather};
+      sh.uniforms.uSoft = uSoft;
+      sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position; vON = normal;');
+      sh.fragmentShader = 'varying vec3 vOP; varying vec3 vON; uniform sampler2D uDet; uniform float uSoft;\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + (detail ? `{
+          vec2 q = abs(vON.z) > abs(vON.x) ? vOP.xy : vOP.zy;
+          vec2 w = 1.0 - abs(fract(q * vec2(4.7, 4.1)) * 2.0 - 1.0); // 來回鋪，接縫看不出來
+          vec3 pale = texture2D(uDet, vec2(0.40 + 0.20 * w.x, 0.62 + 0.16 * w.y)).rgb * 1.1;
+          vec3 dark = texture2D(uDet, vec2(0.02 + 0.13 * w.x, 0.46 + 0.22 * w.y)).rgb;
+          float isDark = 1.0 - smoothstep(0.05, 0.25, diffuseColor.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb * pale, mix(diffuseColor.rgb, dark, 0.25), isDark);
+        }` : ''))
+        .replace('#include <opaque_fragment>', `{
+          float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
+          outgoingLight = (outgoingLight - totalSpecular * 0.35) * (1.0 + 0.12 * rim) + (diffuseColor.rgb * 0.06 + vec3(0.012, 0.014, 0.018)) * rim * uSoft;
+        }
+        #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'soft' + detail;
   };
   const bend = {outer: [], inner: []};
 
@@ -129,7 +157,7 @@ export function buildPenguin() {
       s.meshes.push(m);
       s.hold.add(m);
       if (['head', 'beak', 'eyes', 'belly', 'back'].includes(g.part)) bend.outer.push({m});
-      else if (LAYER_IN.includes(g.part)) bend.inner.push({m});
+      else if (!NO_BEND.includes(g.part)) bend.inner.push({m});
     }
   // ---- 羽片 ----
   const feathers = [];
@@ -149,13 +177,28 @@ export function buildPenguin() {
         for (let i = 0; i < g.n; i++) if (pick(i)) ids.push(i);
         if (!ids.length) continue;
         const grow = {value: 1};
-        const m = new THREE.MeshStandardMaterial({map: T.card, alphaTest: 0.4, side: THREE.DoubleSide, roughness: kind === 2 ? 0.95 : g.name === 'fur_head' ? 0.7 : 0.55});
+        const m = new THREE.MeshStandardMaterial({map: T.card, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1});
         m.alphaToCoverage = true;
         m.onBeforeCompile = (sh) => {
           sh.uniforms.uGrow = grow;
           sh.uniforms.uFar = uFar;
+          sh.uniforms.uKeep = {value: g.name === 'fur_bill' ? 1 : 0}; // 嘴巴根部的短毛一直留著
           sh.uniforms.uAvg = {value: [0.93, 0.4, 0.85][kind]};
-          sh.vertexShader = 'uniform float uGrow; uniform float uFar;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, vec3(0.0, 1.0, 0.0), uFar);').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed *= uGrow;');
+          sh.vertexShader = 'uniform float uGrow; uniform float uFar; uniform float uKeep;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, vec3(0.0, 1.0, 0.0), uFar);').replace('#include <begin_vertex>', `#include <begin_vertex>
+            transformed *= uGrow;`)
+            .replace('#include <project_vertex>', `#include <project_vertex>
+            {
+              // 離得遠：正對鏡頭的羽片收起來（只看貼圖，才不會一粒一粒的）；輪廓那一圈每撮毛都轉過來面對鏡頭，從身體往外翹
+              vec3 root = (modelViewMatrix * instanceMatrix[3]).xyz;
+              vec3 vT = mat3(modelViewMatrix) * instanceMatrix[0].xyz, vN = normalize(mat3(modelViewMatrix) * instanceMatrix[1].xyz), vB = mat3(modelViewMatrix) * instanceMatrix[2].xyz;
+              float L = length(vT), W = length(vB);
+              vec3 V = normalize(-root);
+              float edge = (1.0 - smoothstep(0.08, 0.42, abs(dot(vN, V)))) * uGrow;
+              vec3 dir = normalize(vT / L + vN * 0.42);
+              vec3 tuft = root - vN * L * 0.12 + (dir * position.x * L * 0.85 + normalize(cross(dir, V)) * position.z * W) * edge;
+              mvPosition.xyz = mix(mvPosition.xyz, tuft, uFar * (1.0 - uKeep));
+              gl_Position = projectionMatrix * mvPosition;
+            }`);
           sh.fragmentShader = 'uniform float uFar; uniform float uAvg;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(uAvg), uFar * 0.85); diffuseColor.a = mix(diffuseColor.a, 1.0, uFar * step(0.2, diffuseColor.a));')
             .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', 'normal *= mix(faceDirection, 1.0, uFar);'));
         };
@@ -173,6 +216,7 @@ export function buildPenguin() {
           im.setColorAt(k, col.setRGB(toLin(c[i * 3] / 255), toLin(c[i * 3 + 1] / 255), toLin(c[i * 3 + 2] / 255)));
         });
         im.receiveShadow = true;
+        im.userData.noAO = true;
         im.raycast = () => {}; // 點的時候點底下的皮膚就好
         Object.defineProperty(im, 'castShadow', {get: () => false, set() {}}); // 影子由底下的身體投，幾萬片羽毛不用再畫一次
         const s = slotOf(g.part, side, [g.ex[0], g.ex[1], g.ex[2] * f]);
@@ -196,18 +240,20 @@ export function buildPenguin() {
     if (s.pivot) pivots[s.part].push({g: s.pivot, side: s.side || 1});
   }
 
-  // ---- 脖子：0.74 公尺以上慢慢彎，頭整個跟著轉。正的抬頭（游泳時往前看），負的低頭（看寶寶） ----
-  const Y0 = 0.74, Y1 = 0.95, N = 64;
-  const cx = (y) => 0.045 + (y - Y0) * 0.02; // 脖子的中線
+  // ---- 脖子：從肩膀下面 0.48 公尺就慢慢開始彎（彎太急後頸會凹進去），到頭的下緣為止，頭整個跟著轉。正的抬頭（游泳時往前看），負的低頭（看寶寶） ----
+  const Y0 = 0.48, Y1 = 0.915, YH = 0.70, N = 64;
+  const cx = (y) => 0.015 + (y - Y0) * 0.02; // 彎的時候長度不變的那條線：偏後面一點，後頸才不會擠在一起
   const pathX = new Float32Array(N + 1), pathY = new Float32Array(N + 1);
   const sm = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));
+  /** 高度比例 k 的地方彎了幾成：大部分由身體上段慢慢彎，剩下的由頭和脖子交接的地方轉 */
+  const share = (k) => 0.65 * sm(k) + 0.35 * sm((k * (Y1 - Y0) + Y0 - YH) / (Y1 - YH));
   let bendA = 0;
   const setPath = (A) => {
     pathX[0] = cx(Y0);
     pathY[0] = Y0;
     const dy = (Y1 - Y0) / N;
     for (let i = 0; i < N; i++) {
-      const a = A * sm((i + 0.5) / N);
+      const a = A * share((i + 0.5) / N);
       pathX[i + 1] = pathX[i] + 0.02 * dy - Math.sin(a) * dy;
       pathY[i + 1] = pathY[i] + Math.cos(a) * dy;
     }
@@ -216,7 +262,7 @@ export function buildPenguin() {
   const out = [0, 0, 0];
   const bendPt = (x, y) => {
     const k = Math.min(1, (y - Y0) / (Y1 - Y0));
-    const a = bendA * sm(k);
+    const a = bendA * share(k);
     const fi = Math.min(N - 1e-4, k * N), i = Math.floor(fi), t = fi - i;
     const px = pathX[i] + (pathX[i + 1] - pathX[i]) * t, py = pathY[i] + (pathY[i + 1] - pathY[i]) * t;
     const dx = x - cx(Math.min(y, Y1)), dy = Math.max(0, y - Y1);
@@ -267,6 +313,14 @@ export function buildPenguin() {
     setPath(A);
     if (A !== doneOut) for (const b of bend.outer) apply(b);
     doneOut = A;
+    // 肩膀跟著身體上段移一點，翅膀才不會脫開
+    for (const id of ['wings', 'wingBones'])
+      for (const w of pivots[id]) {
+        const [x, y] = PIVOT[id];
+        bendPt(x, y);
+        w.g.position.x = out[0];
+        w.g.position.y = out[1];
+      }
     if (inner && A !== doneIn) {
       for (const b of bend.inner) apply(b);
       doneIn = A;
@@ -274,5 +328,5 @@ export function buildPenguin() {
   };
   // 彎脖子時包圍盒不重算：先放大一點，頭才不會在畫面邊緣被當成看不到
   for (const b of bend.outer) b.m.frustumCulled = false;
-  return {root, att, parts, pieces, feathers, pivots, setBend, uFar};
+  return {root, att, parts, pieces, feathers, pivots, setBend, uFar, uSoft};
 }
