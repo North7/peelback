@@ -990,6 +990,8 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
 .tallnames > [data-h] { margin: -18px 0 0 -58px; }
 .tallnames u { text-decoration: none; }
 .wild .vname, .wild .vname .no { text-shadow: 0 0 3px var(--bg), 0 0 8px var(--bg), 0 0 16px var(--bg), 0 0 22px var(--bg); color: var(--ink); } /* 背後常常是樹，字要看得清楚 */
+.wild:not(:has(.card:not([hidden]))) .drive { --up: calc(max(18px, calc(env(safe-area-inset-bottom, 0px) + 8px)) + 90px); }
+@media (min-width: 900px) { .wild:not(:has(.card:not([hidden]))) .drive { top: auto !important; bottom: var(--up) !important; } } /* 走路的數字放左下角，不擋頭；開著說明卡時讓給卡片 */
 .tallnames.over > button { pointer-events: auto; }
 .tallnames.over > button > b, .tallnames.over > .kid > b { top: auto; bottom: 0; padding: 7px 14px 25px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 2px 10px rgb(0 0 0 / 0.10); min-width: 58px; text-align: center; }
 .tallnames.over > button > span { top: auto; bottom: 6px; }

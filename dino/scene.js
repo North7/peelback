@@ -272,6 +272,7 @@ function buildPlace(land, u, clear) {
       items.push({x, z, s, sx: s * (0.85 + 0.3 * rnd()), r: rnd() * 6.28, tall: s});
       m.setColorAt(i, C.setScalar(0.82 + 0.36 * rnd()));
     }
+    m.userData.noAO = true; // 縫隙陰影那一道不認得葉子的鏤空，會把整張卡片當成方板，樹幹被壓成黑的
     m.castShadow = m.receiveShadow = true;
     m.frustumCulled = false;
     m.raycast = () => {};

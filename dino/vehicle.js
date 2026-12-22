@@ -17,6 +17,7 @@ const ICONS = {
   size: '<svg viewBox="0 0 24 24"><path d="M3 20.500h18"/><rect x="4" y="5" width="9" height="12.500" rx="2.500"/><rect x="15.500" y="12" width="4.500" height="5.500" rx="1.800"/></svg>',
 };
 let babyOn = false, tall = 2.93; // 寶寶在不在、現在這隻多高（present 和鏡頭要用；換頁時 setup 會歸零）
+let midX = 0;
 const phone = () => innerWidth < 620;
 
 const V = {
@@ -72,7 +73,7 @@ const V = {
   ao: 0.16,
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
-  cam: {min: 1.4, max: 60, get home() { return phone() ? [0.80, 0.15, -0.58] : [0.60, 0.13, -0.79]; }, explode: [0.55, 0.26, -0.8], r: [2.1, 1.6], rh: [4.6, 2.0], target: (ex = 0) => [tall > 5 && !phone() ? 1.1 : 0, tall * (tall > 5 ? 0.55 : 0.48) + 0.3 * ex, 0], tight: true},
+  cam: {min: 1.4, max: 60, get home() { return phone() ? [0.80, 0.15, -0.58] : [0.60, 0.13, -0.79]; }, explode: [0.55, 0.26, -0.8], r: [2.1, 1.6], rh: [4.6, 2.0], target: (ex = 0) => [midX * (1 - ex), tall * (tall > 5 ? 0.55 : 0.48) + 0.3 * ex, 0], tight: true},
   actions: [
     {id: 'walk', icon: ICONS.walk, label: ['走路', 'Walk']},
     {id: 'best', icon: ICONS.best, label: ['咬一口', 'Bite']},
@@ -133,7 +134,11 @@ const V = {
     const sunDir = new THREE.Vector3(7, 13, -8).normalize();
     const frame = () => {
       tall = model.B.d.height;
-      Object.assign(V.cam, {r: [Math.max(1.85, tall * 0.5 + (tall > 5 ? 0.75 : 0.62)), 1.6], rh: [phone() ? 3.3 : 4.9, 2.0]});
+      Object.assign(V.cam, {r: [Math.max(1.85, tall * 0.5 + (tall > 5 ? 0.75 : 0.62)), 1.6], rh: [phone() ? 3.75 : 4.9, 2.0]});
+      const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
+      let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < p.length; i += 12) (lo = Math.min(lo, p[i])), (hi = Math.max(hi, p[i]));
+      midX = (lo + hi) / 2 + (phone() ? 0.35 : 0.15);
     };
     frame();
     setPlace();
@@ -560,7 +565,8 @@ const V = {
           const cam = ctx.camera, r = ctx.canvas.getBoundingClientRect(), at = F.slim ? SLIM : WIDE;
           const put = (el, x, y, z) => {
             pv.set(x, y, z).project(cam);
-            el.style.transform = `translate(${((pv.x + 1) / 2) * r.width}px, ${((1 - pv.y) / 2) * r.height}px)`;
+            const half = (el.querySelector('b')?.offsetWidth || 90) / 2 + 6; // 名字不要超出畫面
+            el.style.transform = `translate(${Math.min(r.width - half, Math.max(half, ((pv.x + 1) / 2) * r.width))}px, ${((1 - pv.y) / 2) * r.height}px)`;
           };
           for (const [i, id] of ORDER.entries()) {
             const g = group[id], b = names.children[i], [x, z] = at[id];
