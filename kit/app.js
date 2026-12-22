@@ -507,6 +507,15 @@ ${
       controls.target.copy(view.wantTarget);
     } else view.want = pos;
   };
+  // 畫面中心往空的地方讓多少（像素）：卡片一開一關時慢慢移過去，不要一閃就跳
+  const shift = {x: 0, y: 0, tx: 0, ty: 0, w: 0, h: 0};
+  const applyShift = (k) => {
+    if (k < 1 && Math.abs(shift.tx - shift.x) + Math.abs(shift.ty - shift.y) < 0.3) return;
+    shift.x += (shift.tx - shift.x) * k;
+    shift.y += (shift.ty - shift.y) * k;
+    camera.setViewOffset(shift.w, shift.h, shift.x, shift.y, shift.w, shift.h);
+    camera.updateProjectionMatrix();
+  };
   const resize = () => {
     if (!alive) return;
     const w = innerWidth;
@@ -526,7 +535,9 @@ ${
     const st = $('#stack').getBoundingClientRect();
     const side = w > 620 && !$('#stack').classList.contains('away') ? st.width + 24 : 0;
     const sc = app.querySelector('.sidecard:not([hidden])');
-    const left = w >= 900 && sc ? sc.getBoundingClientRect().right + 8 : 0;
+    // 有些零件很小、又站在卡片那一邊（企鵝寶寶）：它的說明卡打開時也要讓
+    const own = w > 620 && V.clearCard?.includes(S.selected) && !$('#card').hidden ? $('#card') : null;
+    const left = own ? own.getBoundingClientRect().right + 8 : w >= 900 && sc ? sc.getBoundingClientRect().right + 8 : 0;
     frameSide = side + left;
     const cards = [$('#card'), ...app.querySelectorAll('.sidecard')];
     if (w <= 620) {
@@ -557,7 +568,7 @@ ${
         }
         Object.assign(c.style, {bottom: h - y + GAP + 'px', maxHeight: Math.max(160, y - GAP - topEdge) + 'px', overflowY: 'auto'});
       }
-      frameBottom = h - (openCard ? openCard.getBoundingClientRect().top : y) + 6;
+      frameBottom = h - (openCard ? y - GAP - openCard.offsetHeight : y) + 6; // 不量畫面上的位置：卡片正在彈出來，量到的會偏
       frameTop = Math.max(frameTop, topEdge);
     } else {
       // 電腦：左邊一欄由上往下：標題和切換鈕 → 開車的數字 → 卡片（從下面往上長，最高到數字下緣，放不下才捲）
@@ -581,7 +592,9 @@ ${
       $('#hint').style.bottom = '';
     }
     const centreY = (frameTop + (h - frameBottom)) / 2;
-    camera.setViewOffset(w, h, (side - left) / 2, h / 2 - centreY, w, h);
+    const same = shift.w === w && shift.h === h; // 視窗大小變了就直接到位
+    Object.assign(shift, {tx: (side - left) / 2, ty: h / 2 - centreY, w, h});
+    applyShift(same && !RM_Q.matches ? 0 : 1);
     camera.updateProjectionMatrix();
   };
   // 面板開關、控制列展開、卡片內容變了：重新排一次手機底部那一疊
@@ -918,6 +931,8 @@ ${
     const d = (dir ? new THREE.Vector3(...dir) : camera.position.clone().sub(controls.target)).normalize();
     view.want = d.multiplyScalar(dist).add(view.wantTarget);
   };
+  /** 畫面上沒有被標題、卡片蓋住的那一段，占畫面高度多少（0～1） */
+  ctx.freeHeight = () => (innerHeight - frameTop - frameBottom) / innerHeight;
   ctx.setNight = setNight;
   // 一開始照頁面現在是白天還是晚上（沒有燈的，例如企鵝，也跟著日夜）
   S.night = getTheme() === 'dark';
@@ -1188,6 +1203,7 @@ ${
     }
 
     // 鏡頭
+    applyShift(1 - Math.exp(-dt * 5));
     if (view.want) {
       // 減少動態：鏡頭直接到，不飛
       const k = RM_Q.matches ? 1 : 1 - Math.exp(-dt * 3.2);

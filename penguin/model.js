@@ -54,6 +54,7 @@ function lining(geo) {
     const [i, j] = e;
     tri.push(j, i, low(i), j, low(i), low(j));
   }
+  const seam = src.map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
   for (const [k, A] of Object.entries(geo.attributes)) {
     const z = A.itemSize, a = new Float32Array(A.array.length + src.length * z);
     a.set(A.array);
@@ -69,6 +70,7 @@ function lining(geo) {
   I.set(idx);
   I.set(tri, idx.length);
   geo.setIndex(new THREE.BufferAttribute(I, 1));
+  geo.userData.seam = seam;
 }
 function geoOf(g, flip, B = BIN) {
   const pos = dequant(g, g.nv, B);
@@ -249,6 +251,9 @@ export function buildPenguin() {
       sh.fragmentShader = `varying vec3 vOP; varying vec3 vON; uniform sampler2D uDet; uniform float uSoft;
         float fh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
+        float fh3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float fn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y), mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z); }
         \n` + sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + (detail ? `{
           vec2 q = abs(vON.z) > abs(vON.x) ? vOP.xy : vOP.zy;
@@ -265,12 +270,14 @@ export function buildPenguin() {
         }` : '') + `
         float darkK = 1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));
         // 真的黑羽毛不是全黑：帶一點灰，一絲一絲深淺不同
-        float strand = fn(vec2(atan(vOP.z, vOP.x - 0.03) * 95.0, vOP.y * 70.0 + vOP.x * 60.0));
+        // 紋路順著毛長：身上往下、頭上從嘴巴往後（不能用繞一圈的角度算，頭頂會變成一個圓心、往外發散）
+        float hd = smoothstep(0.80, 0.93, vOP.y);
+        float strand = mix(fn3(vOP * vec3(700.0, 60.0, 700.0)), fn3(vOP * vec3(75.0, 800.0, 800.0)), hd);
+        strand = mix(strand, 0.5, smoothstep(0.4, 1.1, max(length(dFdx(vOP)), length(dFdy(vOP))) * 700.0));
         diffuseColor.rgb += vec3(0.0095, 0.0100, 0.0112) * darkK * (0.35 + 1.3 * strand);
         {
           // 羽毛一撮一撮、順著往下長：深淺有一點不一樣，不是整片同一個顏色
-          float ang = atan(vOP.z, vOP.x) * 4.0;
-          float tuft = 0.6 * fn(vec2(ang * 3.2, vOP.y * 9.0) + 40.0) + 0.4 * fn(vec2(ang * 8.0, vOP.y * 24.0) + 90.0) - 0.5;
+          float tuft = mix(0.6 * fn3(vOP * vec3(95.0, 9.0, 95.0) + 40.0) + 0.4 * fn3(vOP * vec3(240.0, 24.0, 240.0) + 90.0), 0.4 * fn3(vOP * vec3(22.0, 60.0, 60.0) + 40.0) + 0.6 * fn3(vOP * vec3(50.0, 210.0, 210.0) + 90.0), hd) - 0.5;
           diffuseColor.rgb *= 1.0 + tuft * mix(0.13, 0.5, darkK);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.89, 0.82), (1.0 - darkK) * (1.0 - smoothstep(0.02, 0.24, vOP.y)) * (0.5 + tuft)); // 靠近腳的白毛會沾到一點髒
         }`)
@@ -327,7 +334,7 @@ export function buildPenguin() {
     }
   // ---- 短絨毛：頭上像絲絨，身體上短短一層貼著往下倒 ----
   const furs = [], furM = {};
-  const COAT = {head: {n: 12, dens: 1150, lay: 0.75, long: 2.6, root: 0.60, tip: 1.22, curl: 1.6}, body: {n: 9, dens: 820, lay: 0.85, long: 3.0, root: 0.80, tip: 1.05, curl: 2.0}};
+  const COAT = {head: {crown: 0.88, n: 12, dens: 1150, lay: 0.75, long: 2.6, root: 0.60, tip: 1.22, curl: 1.6}, body: {n: 9, dens: 820, lay: 0.85, long: 3.0, root: 0.80, tip: 1.05, curl: 2.0}};
   for (const s of slot.values())
     for (const m of [...s.meshes]) {
       const o = all.find((v) => v.m === m);
@@ -335,7 +342,10 @@ export function buildPenguin() {
       const kind = o.part === 'head' ? 'head' : 'body', G = m.geometry, p = G.attributes.position.array, n = p.length / 3, len = new Float32Array(n), nv = META.groups[o.gi].nv;
       for (let i = 0; i < Math.min(n, nv); i++) {
         const x = p[i * 3], y = p[i * 3 + 1];
-        if (kind === 'head') len[i] = (o.mat === 'black_feather' ? 0.0016 : 0.0024 + 0.0014 * ss01((0.15 - x) / 0.12)) * ss01((Math.hypot(x - 0.1454, y - 0.9915) - 0.0075) / 0.009);
+        // 頭和身體的接縫：那一圈的毛長一點，往下蓋過去
+        let near = 1;
+        for (const q of G.userData.seam || []) near = Math.min(near, Math.hypot(x - q[0], y - q[1], p[i * 3 + 2] - q[2]));
+        if (kind === 'head') len[i] = 0.007 * (1 - ss01(near / 0.03)) + (o.mat === 'black_feather' ? 0.0016 : 0.0024 + 0.0014 * ss01((0.15 - x) / 0.12)) * ss01((Math.hypot(x - 0.1454, y - 0.9915) - 0.0075) / 0.009);
         else len[i] = 0.0040 + 0.0035 * (1 - ss01((y - 0.05) / 0.15));
       }
       G.setAttribute('aLen', new THREE.BufferAttribute(len, 1));
@@ -373,7 +383,7 @@ export function buildPenguin() {
         m.alphaToCoverage = true;
         m.onBeforeCompile = (sh) => {
           sh.uniforms.uGrow = grow;
-          sh.uniforms.uFar = uFar;
+          sh.uniforms.uFar = g.part === 'down' ? uFar : {value: 1}; // 身上的羽片只留輪廓那一圈：靠近時一片片長出來會像鱗片，質感交給絨毛；剝開後的底絨才長出來
           sh.uniforms.uKeep = {value: g.name === 'fur_bill' ? 1 : 0}; // 嘴巴根部的短毛一直留著
           sh.uniforms.uRim = {value: g.part === 'wings' ? 0 : 1}; // 翅膀邊緣是平滑的，遠看不要一點一點翹出來
           sh.uniforms.uAvg = {value: [0.93, 0.4, 0.85][kind]};
@@ -756,6 +766,41 @@ export function buildPenguin() {
   const wp0 = (o) => (o.part === 'belly' && (o.mat === 'white_feather' || (o.inst && META.cards[o.card].name === 'fur_leg')) ? 'legs' : o.part); // 褲管算在肚子裡，但大小跟著腳
   const isSkin = (o) => ['foot', 'claw', 'beak', 'beak_plate'].includes(o.mat);
   const lin3 = (o) => new THREE.Color().setRGB(...o);
+  // 嘴巴裡的骨頭：身材照比例變了以後，還要照這一種自己的嘴（多長、多厚、往哪裡彎）貼進去，不然透視時會凸到嘴巴外面
+  const BN = 14;
+  const billShape = (arrs) => {
+    let x0 = 9, x1 = -9;
+    for (const a of arrs) for (let i = 0; i < a.length; i += 3) if (a[i + 1] > 0.5) (x0 = Math.min(x0, a[i])), (x1 = Math.max(x1, a[i]));
+    const lo = new Array(BN + 1).fill(9), hi = new Array(BN + 1).fill(-9), wz = new Array(BN + 1).fill(0);
+    for (const a of arrs)
+      for (let i = 0; i < a.length; i += 3) {
+        if (a[i + 1] < 0.5) continue; // 空的零件
+        const u = ((a[i] - x0) / (x1 - x0)) * BN;
+        for (const k of [Math.floor(u), Math.ceil(u)]) (lo[k] = Math.min(lo[k], a[i + 1])), (hi[k] = Math.max(hi[k], a[i + 1])), (wz[k] = Math.max(wz[k], Math.abs(a[i + 2])));
+      }
+    for (let k = 1; k <= BN; k++) if (hi[k] < 0) (lo[k] = lo[k - 1]), (hi[k] = hi[k - 1]), (wz[k] = wz[k - 1]);
+    return {x0, x1, c: lo.map((v, k) => (v + hi[k]) / 2), h: lo.map((v, k) => Math.max(0.001, (hi[k] - v) / 2)), w: wz.map((v) => Math.max(0.001, v))};
+  };
+  const fitBill = () => {
+    const bill = all.filter((o) => o.part === 'beak' && !o.inst);
+    const E = billShape(bill.map((o) => o.src)), D = billShape(bill.map((o) => o.m.geometry.attributes.position.array));
+    const at = (t, u) => {
+      const v = Math.min(BN - 1e-3, Math.max(0, u * BN)), i = v | 0;
+      return t[i] + (t[i + 1] - t[i]) * (v - i);
+    };
+    for (const o of all) {
+      if (o.part !== 'skull' || o.inst) continue;
+      const s = o.src, B = o.m.geometry.attributes.position, a = B.array;
+      for (let i = 0; i < a.length; i += 3) {
+        const u = (s[i] - E.x0) / (E.x1 - E.x0), k = ss01(u / 0.4), v = Math.max(0.2, u), sq = (t) => Math.min(1.5, Math.max(0.5, at(D[t], v) / at(E[t], v)));
+        if (!k) continue;
+        const x = D.x0 + Math.min(u, 0.985) * (D.x1 - D.x0), y = at(D.c, v) + (s[i + 1] - at(E.c, v)) * sq('h'), z = s[i + 2] * sq('w');
+        (a[i] += (x - a[i]) * k), (a[i + 1] += (y - a[i + 1]) * k), (a[i + 2] += (z - a[i + 2]) * k);
+      }
+      B.needsUpdate = true;
+      o.m.geometry.computeBoundingSphere();
+    }
+  };
   const setSpecies = (id, B) => {
     if (id === species) return;
     // 先回到站好、翅膀收著的樣子，再換
@@ -858,6 +903,7 @@ export function buildPenguin() {
     WY1 = at('wings', [0, 0.28, 0])[1];
     const c0 = at('head', [0.015, 0.48, 0]), c1 = at('head', [0.0237, 0.915, 0]);
     (Y0 = c0[1]), (Y1 = c1[1]), (YH = at('head', [0, 0.7, 0])[1]), (CX = c0[0]), (CS = (c1[0] - c0[0]) / (Y1 - Y0));
+    if (M) fitBill();
     for (const b of [...bend.outer, ...bend.inner]) b.src = b.nsrc = b.loc = null;
     doneOut = [0, 0, 0, 0];
     doneIn = [0, 0, 0, 0];

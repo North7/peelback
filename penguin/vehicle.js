@@ -22,6 +22,7 @@ export default {
   name: ['皇帝企鵝', 'Emperor penguin'],
   PARTS,
   partText,
+  clearCard: ['chick'], // 看寶寶的時候，畫面往旁邊讓，不要被說明卡擋住
   noGlow: ['chick'], // 寶寶一出來就選著牠，發亮會讓絨毛變成灰濛濛一片
   noDim: ['chick'], // 看寶寶的時候，大企鵝不要變淡
   present: (id) => id !== 'chick' || chickOn,
@@ -466,9 +467,14 @@ export default {
           else chirp();
           ctx.select('chick', {fly: false});
           // 鏡頭蹲低一點，看得到肚子下面和爸爸低下來的頭
-          // 手機的說明卡占了下面一半，企鵝要往上擺
-          const phone = innerWidth < 620;
-          ctx.look([0.15, phone ? 1.75 : 2.05, 0], phone ? 20.5 : 12, [0.86, 0.07, -0.5]);
+          if (innerWidth > 620) ctx.look([0.15, 2.05, 0], 12, [0.86, 0.07, -0.5]);
+          else
+            later(() => {
+              // 手機的說明卡占了下面一大半，剩下的地方放不下整隻大企鵝：靠近看寶寶和大人的腳
+              if (!chickOn) return;
+              const p = model.chick.group.getWorldPosition(new THREE.Vector3());
+              ctx.look([p.x - 0.1, p.y + 0.27, 0], 1.75 / (2 * Math.tan(16 * DEG) * Math.max(0.2, ctx.freeHeight())), [0.86, 0.12, -0.5]);
+            }, 120);
         } else sound.boop();
       },
     };
@@ -755,6 +761,10 @@ export default {
         if (chickOn && K.nest !== 'feet') (chickHold.position.x += (K.nest === 'stones' ? 0.075 : 0.1) * flat), (chickHold.position.y -= 0.024 * flat);
         F.nest = approach(F.nest, chickOn ? 1 : 0, 5, dt);
         // 寶寶：左右搖、上下點
+        // 手機上關掉寶寶的說明卡：地方變大了，退回去看整隻
+        const reading = chickOn && S.selected === 'chick';
+        if (F.reading && !reading && chickOn && !S.selected && innerWidth <= 620) ctx.look([0.15, 2.1, 0], 16, [0.86, 0.1, -0.5]);
+        F.reading = reading;
         if (F.chickT >= 0) F.chickT += dt;
         if (chickOn && wob) {
           // 搖搖擺擺，隔一陣子興奮地跳幾下
@@ -781,7 +791,7 @@ export default {
           f.im.visible = g > 0.03;
         }
 
-        // 一片羽毛在畫面上夠大（真的像素大約 40 以上）才長出來；之前只看貼圖和輪廓那一圈絨毛
+        // 靠得夠近（一片羽毛在畫面上真的像素大約 40 以上）：絨毛畫滿每一層，剝開後的底絨一片片長出來
         const px = (0.045 * ctx.canvas.height) / (2 * ctx.camera.position.distanceTo(ctx.controls.target) * Math.tan(16 * DEG));
         F.close = px > (F.close ? 36 : 42); // 有一點緩衝，才不會在邊界來回切
         F.far = approach(F.far, F.close ? 0 : 1, 9, dt);
