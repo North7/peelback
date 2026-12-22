@@ -98,7 +98,7 @@ export default {
     chickOn = false;
     let K = KINDS.emperor;
     const still = matchMedia('(prefers-reduced-motion: reduce)');
-    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1, swap: 1, next: null, nest: 0};
+    const F = {swim: false, up: false, k: 0, depth: 0, min: 0, pitch: 0, flap: 0, t: 0, bend: 0, far: 1, close: false, idleT: 0, chickT: -1, mo: null, next: null, nest: 0, aurora: 1};
     const XAX = new THREE.Vector3(1, 0, 0), YAX = new THREE.Vector3(0, 1, 0), wq1 = new THREE.Quaternion(), wq2 = new THREE.Quaternion();
     // 收著 → 張開：翼尖從朝下變成朝外，前緣從朝肚子變成朝頭，黑的那面朝上
     const WING_OUT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)));
@@ -199,7 +199,7 @@ export default {
       box.scrollTo({left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: still.matches ? 'auto' : 'smooth'});
     };
     let want = 'emperor';
-    const setKind = async (id, {quiet = false} = {}) => {
+    const setKind = async (id, {quiet = false, quick = false} = {}) => {
       if (id === want) return;
       want = id;
       $('#hint').classList.add('gone');
@@ -226,29 +226,62 @@ export default {
       if (F.swim) handlers.swim({quiet: true});
       if (chickOn) setChick(false);
       F.depth = 0;
-      F.next = {id, B, quiet};
-      if (F.swap >= 1) F.swap = 0;
+      F.next = {id, B, quiet, quick};
+      if (!F.mo) startKind();
       sound.whoosh(true);
     };
-    const swapNow = () => {
-      const {id, B, quiet} = F.next;
+    // 從現在這隻慢慢變成下一隻，高矮照真的比例：
+    // 換成矮的，先原地縮小，鏡頭再靠近；換成高的，鏡頭先退遠，再看牠長高。（鏡頭遠近＝企鵝和地面一起縮放）
+    const startKind = () => {
+      const {id, B, quiet, quick} = F.next;
       F.next = null;
+      const r = KINDS[id].cm / K.cm;
+      if (id === S.variant) return;
       K = KINDS[id];
       S.variant = id;
-      model.setSpecies(id, B);
+      model.morphTo(id, B, F.wingIn);
       F.bend = 0;
       F.wingRest = false;
-      place.set(K.land, K.nest);
+      const far = Math.min(1, Math.abs(Math.log(r)) / 1.1);
+      F.mo = {t: 0, r: Math.min(r, 1 / r), grow: r > 1, morph: 1.1 + 0.5 * far, fly: 0.25 + 0.75 * far, hold: 0.1 + 0.25 * far, set: false};
+      if (still.matches || quick) endKind();
       water.shallow.set(K.land === 'sand' || K.land === 'dune' ? '#5fc3bd' : '#5fb4cf');
       if (S.selected) ctx.select(null);
       ctx.renderTexts();
       markDeep();
       later(() => !S.layer && !F.tall && !S.selected && ctx.goHome(), 60); // 說明卡收掉、版面排好之後再算鏡頭
       if (!quiet) {
-        if (id === 'african') later(() => sound.bray(), 250);
+        if (id === 'african') later(() => S.variant === id && sound.bray(), 900);
         const hi = K.hi || ['皇帝企鵝，世界上最大的企鵝。', 'The emperor penguin, the biggest penguin in the world.'];
-        later(() => S.variant === id && sayPair(...hi), id === 'african' ? 2700 : 350);
+        later(() => S.variant === id && sayPair(...hi), id === 'african' ? 3300 : 350);
       }
+    };
+    const newGround = () => {
+      if (F.mo.set) return;
+      F.mo.set = true;
+      place.set(K.land, K.nest);
+    };
+    const endKind = () => {
+      if (!F.mo) return;
+      newGround();
+      model.morphEnd();
+      model.root.scale.setScalar(4);
+      place.root.scale.setScalar(1);
+      F.ground = 1;
+      F.mo = null;
+    };
+    const stepKind = (dt) => {
+      const m = F.mo;
+      m.t += dt * (F.next ? 3 : 1); // 又按了別種：快一點變完
+      const flyAt = m.grow ? 0 : m.morph + m.hold, morphAt = m.grow ? m.fly + m.hold * 0.5 : 0;
+      const fly = smooth(clamp01((m.t - flyAt) / m.fly)), e = smooth(clamp01((m.t - morphAt) / m.morph));
+      const at = (k) => m.r ** k; // 照倍率走，大小變化才平均
+      model.morphStep(e);
+      if (e >= 0.5) newGround();
+      model.root.scale.setScalar(4 * (m.grow ? at(fly - e) : at(e - fly)));
+      place.root.scale.setScalar(m.grow ? (m.set ? 1 : at(fly)) : m.set ? at(1 - fly) : 1);
+      F.ground = smooth(clamp01((Math.abs(e - 0.5) - 0.04) / 0.3)); // 地面在中間換：舊的收掉、新的長出來
+      if (m.t >= m.morph + m.fly + m.hold) endKind();
     };
     for (const b of kindBtns)
       b.addEventListener('click', () => {
@@ -333,7 +366,7 @@ export default {
       if (id === want) {
         const hi = K.hi || ['皇帝企鵝，世界上最大的企鵝。', 'The emperor penguin, the biggest penguin in the world.'];
         sayPair(...hi);
-      } else setKind(id);
+      } else setKind(id, {quick: true}); // 剛剛就看著牠，直接換，不用再從上一隻變
     };
     for (const b of names.querySelectorAll(':scope > button')) b.addEventListener('click', () => pickTall(b.dataset.k));
     // 比身高的時候，點畫面是選企鵝，不是選部位
@@ -361,6 +394,7 @@ export default {
     };
     const handlers = {
       tall: () => {
+        endKind();
         if (F.tall) return setTall(false);
         if (S.layer) ctx.setLayer(0);
         if (S.xray) app.querySelector('[data-act="xray"]').click();
@@ -378,6 +412,7 @@ export default {
         if (S.layer) ctx.setLayer(0);
         if (S.selected) ctx.select(null);
         F.swim = !F.swim;
+        if (F.swim) endKind();
         F.up = false;
         if (F.swim) {
           if (chickOn) setChick(false);
@@ -397,6 +432,7 @@ export default {
         if (F.tall) setTall(false);
         if (S.layer) ctx.setLayer(0);
         const on = !chickOn;
+        endKind();
         if (on && F.swim) handlers.swim();
         setChick(on);
         F.chickT = on ? 0 : -1;
@@ -428,16 +464,9 @@ export default {
       update(dt, ex) {
         F.t += dt;
         const flat = 1 - clamp01(ex * 3);
-        // ---- 換種類：縮下去、換、彈回來 ----
-        if (F.swap < 1) {
-          const was = F.swap;
-          F.swap = Math.min(1, F.swap + dt / (still.matches ? 0.1 : 0.75));
-          if (was < 0.3 && F.swap >= 0.3 && F.next) swapNow();
-          const a = F.swap < 0.3 ? 1 - smooth(F.swap / 0.3) : 1 - Math.exp(-7 * (F.swap - 0.3)) * Math.cos((F.swap - 0.3) * 15);
-          const s = F.swap >= 1 ? 1 : Math.max(0.02, a);
-          model.root.scale.set(4 * (2 - s) ** 0.3 * (0.4 + 0.6 * s), 4 * s, 4 * (2 - s) ** 0.3 * (0.4 + 0.6 * s));
-          if (F.swap >= 1) model.root.scale.setScalar(4);
-        } else if (F.next) F.swap = 0;
+        // ---- 換種類 ----
+        if (F.mo) stepKind(dt);
+        if (!F.mo && F.next) startKind();
         // ---- 比身高 ----
         if (F.tall) {
           if (S.layer || S.xray || ex > 0.002) setTall(false);
@@ -523,11 +552,13 @@ export default {
         model.att.position.y += 0.014 * push;
         model.att.rotation.z += 0.022 * Math.sin(phase(0.3)) * amp * k;
         // 腳往後收
+        model.setLegs(k);
         for (const f of model.pivots.feet) f.g.rotation.z = -78 * DEG * k + Math.sin(F.t * 2.2 + f.side) * 0.06 * k * wob;
         // 脖子：游泳往前看；有寶寶時低頭看牠
         let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 54 : 74) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
         if (ex > 0.02 && S.layer) bT = 0;
         F.bend = Math.abs(bT - F.bend) < 0.003 ? bT : approach(F.bend, bT, S.layer ? 9 : 2.6, dt);
+        if (F.mo) F.bend = 0;
         model.setBend(F.bend, seeIn);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;
@@ -571,8 +602,9 @@ export default {
         auroraM.uniforms.uT.value = F.t;
         moon.intensity = 1.5 * smooth(S.nightK || 0) * (1 - 0.6 * tk * dk);
         glow.intensity = 0.7 * auroraM.uniforms.uK.value;
-        if (!K.aurora) auroraM.uniforms.uK.value = 0;
-        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1), F.nest * flat * (1 - tk), smooth(S.nightK || 0));
+        F.aurora = approach(F.aurora, K.aurora ? 1 : 0, 3, dt);
+        auroraM.uniforms.uK.value *= F.aurora;
+        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1) * (F.ground ?? 1), F.nest * flat * (1 - tk), smooth(S.nightK || 0));
         aurora.visible = auroraM.uniforms.uK.value > 0.01;
         sea.visible = tk > 0.02;
         if (sea.visible) {

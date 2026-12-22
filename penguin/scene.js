@@ -5,7 +5,7 @@ const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), C = new THREE.Color();
 
 /** 一塊圓圓的地，邊緣慢慢淡掉 */
-function patch(cols, r, seed) {
+function patch(cols, r, seed, more) {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d'), rnd = rng(seed);
@@ -18,6 +18,7 @@ function patch(cols, r, seed) {
     g.arc(rnd() * 512, rnd() * 512, 0.6 + rnd() * 1.6, 0, 7);
     g.fill();
   }
+  more?.(g, rnd);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'destination-in';
   const gr = g.createRadialGradient(256, 256, 60, 256, 256, 256);
@@ -35,6 +36,39 @@ function patch(cols, r, seed) {
   m.renderOrder = -2;
   m.receiveShadow = true;
   m.userData.noAO = true;
+  return m;
+}
+/** 冰上的裂縫：彎彎曲曲的細線，旁邊亮一點 */
+function cracks(g, rnd) {
+  g.lineJoin = 'round';
+  for (let i = 0; i < 9; i++) {
+    let x = rnd() * 512, y = rnd() * 512, a = rnd() * 6.283;
+    const pts = [[x, y]];
+    for (let k = 0; k < 14; k++) (a += (rnd() - 0.5) * 0.9), (x += Math.cos(a) * 20), (y += Math.sin(a) * 20), pts.push([x, y]);
+    for (const [c, w, o, d] of [['#ffffff', 3.2, 0.7, 1.4], ['#86b4cc', 1.3, 0.75, 0]]) {
+      g.globalAlpha = o;
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      pts.forEach(([u, v], k) => g[k ? 'lineTo' : 'moveTo'](u + d, v + d));
+      g.stroke();
+    }
+  }
+}
+/** 一塊翹起來的冰：有稜有角 */
+function floe(x, z, r, h, seed) {
+  const rnd = rng(seed * 991 + 7), n = 6, s = new THREE.Shape();
+  for (let i = 0; i < n; i++) {
+    const a = ((i + rnd() * 0.6) / n) * 6.283, d = r * (0.75 + rnd() * 0.35);
+    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d * 0.75);
+  }
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {depth: h * 0.55, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3});
+  geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color: '#d3e9f5', roughness: 0.42}));
+  m.position.set(x, -0.02, z);
+  m.rotation.set((rnd() - 0.5) * 0.35, rnd() * 6, 0.12 + rnd() * 0.16);
+  m.castShadow = m.receiveShadow = true;
   return m;
 }
 /** 石頭：把球捏得不規則 */
@@ -97,7 +131,8 @@ const boulder = (x, z, r, col, seed, flat) => {
 
 const GREYS = ['#6d7278', '#868a8c', '#575c62', '#9a9891', '#7b7568'];
 const LANDS = {
-  ice: () => [],
+  // 海冰：藍白色的冰面、幾條冰裂縫、幾塊翹起來的冰
+  ice: () => [patch(['#dcecf5', '#c6dfec', '#f4fafd', '#b7d5e5'], 4.8, 3, cracks), floe(-2.3, 2.2, 0.85, 0.5, 1), floe(-3.0, 1.1, 0.5, 0.32, 2), floe(-2.6, -1.3, 0.7, 0.4, 3), floe(-1.5, 3.1, 0.42, 0.26, 4)],
   gravel: () => [patch(['#9a9c98', '#6e7274', '#b9b7ae', '#7f8382'], 4.6, 5), stones(around(150, 0.95, 3.6, 21, [0.05, 0.16]), GREYS, 8), grass([[-2.3, 1.9, 0.75], [-2.7, 1.2, 0.6], [-1.7, 2.6, 0.7], [-2.5, -1.5, 0.5]], ['#7d8b46', '#94a052', '#6b7a3c'], 9)],
   snow: () => [patch(['#fbfdff', '#e3edf4', '#ffffff', '#d7e4ee'], 4.6, 6), boulder(-2.1, 2.3, 0.8, '#f4f9fd', 1.1, 0.42), boulder(-2.7, -1.0, 0.62, '#eef5fa', 2.2, 0.4), stones(around(38, 1.1, 3.2, 33, [0.05, 0.12]), GREYS, 8)],
   sand: () => [patch(['#e2d5ba', '#cdb993', '#efe5cf', '#bfa981'], 4.8, 7), boulder(-2.4, 1.7, 0.95, '#b3a28c', 0.6, 0.72), boulder(-1.7, 2.9, 0.62, '#a5937d', 1.7, 0.7), boulder(-2.7, -1.1, 0.42, '#bdac96', 2.6, 0.7), grass([[-1.7, 1.0, 0.36], [-3.1, 0.4, 0.42], [-2.5, 2.8, 0.45]], ['#5f7f43', '#75924e', '#8aa05f'], 11)],
