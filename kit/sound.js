@@ -69,6 +69,11 @@ export function createSound() {
       const t = ctx.currentTime;
       [784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.09, 0.5, {vol: 0.2}));
     },
+    /** 企鵝的腳步：很輕的一聲 */
+    step(f = 900) {
+      if (!ok()) return;
+      noise(ctx.currentTime, 0.07, {f0: f, f1: f * 0.55, vol: 0.05, q: 0.7});
+    },
     boop() {
       if (!ok()) return;
       tone(330, ctx.currentTime, 0.22, {to: 260, vol: 0.16, type: 'triangle'});

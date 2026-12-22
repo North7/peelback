@@ -59,12 +59,14 @@ function rocky(m) {
   m.customProgramCacheKey = () => 'rocky';
   return m;
 }
+const PATH = 0.8;
 /** 散在周圍的位置，不要擋在企鵝前面 */
 function around(n, r0, r1, seed, size) {
   const rnd = rng(seed), out = [];
   while (out.length < n) {
     const a = rnd() * 6.283, r = r0 + (r1 - r0) * Math.sqrt(rnd()), s = size[0] + (size[1] - size[0]) * rnd() ** 2;
-    out.push([Math.cos(a) * r, s * 0.35, Math.sin(a) * r, s]);
+    const z = Math.sin(a) * r;
+    out.push([Math.cos(a) * r, s * 0.35, Math.abs(z) < PATH ? Math.sign(z) * (PATH + rnd() * 0.6) : z, s]); // 中間留一條路給企鵝走
   }
   return out;
 }
@@ -149,11 +151,90 @@ const NESTS = {
   },
 };
 
+// 走路時東西跟著地面往後退：每樣東西前後各多放幾份，走到底的繞回前面
+const TILE = 8, TILES = 5, SPAN = TILE * TILES;
+const wrapX = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
+const edge = (x) => 1 - THREE.MathUtils.smoothstep(Math.abs(x), SPAN / 2 - 5, SPAN / 2 - 1); // 最遠的地方慢慢縮掉
+function repeat(o) {
+  const out = [];
+  if (o.isInstancedMesh) {
+    const n = o.count, m = new THREE.InstancedMesh(o.geometry, o.material, n * TILES);
+    for (let k = 0; k < TILES; k++) for (let i = 0; i < n; i++) {
+      o.getMatrixAt(i, M);
+      M.elements[12] += k * TILE;
+      if (Math.abs(M.elements[14]) < 0.62) M.elements[14] += 1.2; // 草不要長在路中間
+      if (k) M.elements[14] *= 1 + 0.25 * Math.sin(k * 5 + 1); // 每一份排得不太一樣
+      m.setMatrixAt(k * n + i, M);
+      o.getColorAt(i, C);
+      m.setColorAt(k * n + i, C);
+    }
+    m.castShadow = o.castShadow;
+    m.receiveShadow = o.receiveShadow;
+    m.frustumCulled = false;
+    m.userData.src = m.instanceMatrix.array.slice();
+    out.push(m);
+  } else for (let k = 0; k < TILES; k++) {
+    const c = k ? o.clone() : o;
+    c.position.x += k * TILE + (k ? Math.sin(k * 7) * 1.5 : 0);
+    if (k) (c.rotation.y += k * 1.7), (c.position.z *= 1 + 0.3 * Math.sin(k * 3));
+    c.position.z = Math.max(1.6, Math.abs(c.position.z)); // 大塊的都放在企鵝後面，不擋路、也不擋住牠
+    c.userData = {...o.userData, px: c.position.x};
+    out.push(c);
+  }
+  return out;
+}
+/** 腳印：三根腳趾，走過去慢慢不見 */
+export function makePrints() {
+  const N = 48, geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), k = new Float32Array(N);
+  const at = new THREE.InstancedBufferAttribute(k, 1);
+  geo.setAttribute('aK', at);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3,
+    uniforms: {uC: {value: new THREE.Color('#6f8aa3')}, uK: {value: 0}},
+    vertexShader: 'attribute float aK; varying float vK; varying vec2 vQ; void main(){ vK = aK; vQ = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying float vK; varying vec2 vQ; uniform vec3 uC; uniform float uK;
+      float cap(vec2 p, vec2 a, vec2 b, float r){ vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)) - r; }
+      void main(){
+        vec2 h = vec2(-0.26, 0.0);
+        float d = min(min(cap(vQ, h, vec2(0.34, 0.0), 0.075), cap(vQ, h, vec2(0.24, 0.24), 0.07)), cap(vQ, h, vec2(0.24, -0.24), 0.07));
+        float web = smoothstep(0.05, -0.08, cap(vQ, h, vec2(0.12, 0.0), 0.17));
+        float a = max(smoothstep(0.035, -0.03, d), 0.45 * web) * vK * uK;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(uC, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.InstancedMesh(geo, mat, N);
+  m.frustumCulled = false;
+  m.renderOrder = -3;
+  m.userData.noAO = true;
+  m.raycast = () => {};
+  const P = Array.from({length: N}, () => ({x: 0, z: 0, r: 0, k: 0}));
+  let n = 0;
+  return {
+    mesh: m,
+    clear: () => P.forEach((p) => (p.k = 0)),
+    add: (x, z, r) => (P[n++ % N] = {x, z, r, k: 1}),
+    update(walk, dt, k, col) {
+      mat.uniforms.uK.value = k;
+      mat.uniforms.uC.value.copy(col);
+      m.visible = k > 0.01 && P.some((p) => p.k > 0);
+      if (!m.visible) return;
+      P.forEach((p, i) => {
+        p.k = Math.max(0, p.k - dt / 14);
+        m.setMatrixAt(i, M.compose(V.set(p.x - walk, 0.0012, p.z), Q.setFromEuler(E.set(0, p.r, 0)), S3.setScalar(0.58)));
+        k && (at.array[i] = Math.min(1, p.k * 2.5));
+      });
+      m.instanceMatrix.needsUpdate = at.needsUpdate = true;
+    },
+  };
+}
+
 export function makePlace() {
   const root = new THREE.Group(), cache = {};
   const of = (key, make) => (cache[key] ||= (() => {
     const g = new THREE.Group();
-    for (const o of make()) g.add(o);
+    for (const o of make()) g.add(...(key[0] === 'l' ? repeat(o) : [o]));
     g.visible = false;
     root.add(g);
     return g;
@@ -168,11 +249,30 @@ export function makePlace() {
       nest = of('n' + n + (n === 'burrow' ? l : ''), () => NESTS[n](l));
     },
     /** k：地方看得到幾成（下水、剝開時收掉）；nk：寶寶的家長出來幾成 */
-    update(k, nk) {
+    update(k, nk, walk = 0) {
       if (!land) return;
+      if (land.userData.walk !== walk) {
+        land.userData.walk = walk;
+        for (const o of land.children) {
+          if (!o.isInstancedMesh) {
+            const x = wrapX(o.userData.px - walk), e = edge(x);
+            o.position.x = x;
+            o.scale.x = o.scale.z = (o.userData.sx ||= o.scale.x) * Math.max(0.001, e);
+            o.userData.e = e;
+            continue;
+          }
+          const s = o.userData.src, a = o.instanceMatrix.array;
+          for (let i = 0; i < a.length; i += 16) {
+            const x = wrapX(s[i + 12] - walk), e = edge(x);
+            for (let q = 0; q < 12; q++) a[i + q] = s[i + q] * e;
+            a[i + 12] = x;
+          }
+          o.instanceMatrix.needsUpdate = true;
+        }
+      }
       land.visible = k > 0.01;
       land.children.forEach((o) => {
-        o.scale.y = (o.userData.sy ||= o.scale.y) * Math.max(0.001, k), (o.position.y = (o.userData.py ??= o.position.y) * k - (1 - k) * 0.02), (o.visible = k > 0.02);
+        o.scale.y = (o.userData.sy ||= o.scale.y) * Math.max(0.001, k * (o.userData.e ?? 1)), (o.position.y = (o.userData.py ??= o.position.y) * k - (1 - k) * 0.02), (o.visible = k > 0.02);
       });
       nest.visible = nk > 0.01;
       if (nest.visible) nest.scale.setScalar(nk);

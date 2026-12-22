@@ -1,13 +1,15 @@
-// No.05 企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）。沒有燈光，專屬按鈕是「游泳」「寶寶」「比身高」。
+// No.05 企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）。沒有燈光，專屬按鈕是「走路」「游泳」「寶寶」「比身高」。
 import {buildPenguin, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {ORDER, KINDS, FACTS} from './kinds.js';
-import {makePlace} from './scene.js';
+import {makePlace, makePrints} from './scene.js';
+import {GAIT, STRIDE, ACTS, ACT_IDS, footAt, bodyAt, zero} from './moves.js';
 import {makeEnv} from './env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
 
 export const PENGUIN_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.8c-2.6 0-4.1 1.9-4.1 4.4 0 1.7-.5 2.9-1.3 4.6-.8 1.6-1.1 3-1.1 4.3 0 3 2.7 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-1.3-.300-2.7-1.1-4.3-.8-1.7-1.3-2.9-1.3-4.6 0-2.5-1.5-4.4-4.1-4.4z"/><path d="M12 10c-2.3 1.3-3.3 3.4-3.3 5.8 0 2 1.3 3.2 3.3 3.2s3.3-1.2 3.3-3.2c0-2.4-1-4.5-3.3-5.8z"/><path d="M10.8 6.9h2.4L12 8.6z"/></svg>';
 const ICONS = {
+  walk: '<svg viewBox="0 0 24 24"><path d="M7.500 21v-8.500M7.500 21l-4-6.500M7.500 21l4-6.500M16.500 11.500V3M16.500 11.500l-4-6.500M16.500 11.500l4-6.500"/></svg>',
   swim: '<svg viewBox="0 0 24 24"><path d="M2.5 17.5c1.6 0 1.6 1.2 3.2 1.2s1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3-1.2"/><path d="M3.5 12.5c3-4 8-6 13-5l4 1.3-3.6 1.6c-3.4 2.6-8.4 3.8-13.4 2.1z"/><path d="M10.5 11.5l-2 3.2"/></svg>',
   tall: '<svg viewBox="0 0 24 24"><path d="M3.5 20.5h17"/><rect x="4.5" y="5" width="4" height="12.5" rx="2"/><rect x="10.5" y="9" width="4" height="8.5" rx="2"/><rect x="16.5" y="13" width="3.5" height="4.5" rx="1.7"/></svg>',
   chick: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.3"/><path d="M8.3 10.3c-1.9 1.5-2.8 3.5-2.8 5.5 0 3 2.5 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-2-.900-4-2.8-5.5"/><path d="M11 8.6h2l-1 1.3z"/></svg>',
@@ -83,6 +85,7 @@ export default {
   groundFade: ['0.8, 0.8', '3.5, 12.0'],
   cam: {min: 1.6, max: 40, home: [0.8, 0.13, -0.6], explode: [0.7, 0.3, -0.7], r: [2.7, 0.8], rh: [1.7, 1.8], target: () => [0, 2.12, 0], tight: true},
   actions: [
+    {id: 'walk', icon: ICONS.walk, label: ['走路', 'Walk']},
     {id: 'swim', icon: ICONS.swim, label: ['游泳', 'Swim']},
     {id: 'chick', icon: ICONS.chick, label: ['寶寶', 'Baby']},
     {id: 'tall', icon: ICONS.tall, label: ['比身高', 'Heights']},
@@ -190,6 +193,8 @@ export default {
     // 一整片地、海和天空；矮的企鵝離地近，看到的沙子、石頭就比較大
     const env = makeEnv(), zoomOf = () => Math.min(2.2, (122 / K.cm) ** 0.7);
     scene.add(env.root);
+    const prints = makePrints();
+    scene.add(prints.mesh);
     env.set(K.land, zoomOf());
     env.mix(1);
     scene.environment = env.lightMap(ctx.renderer, K.land);
@@ -232,10 +237,12 @@ export default {
       for (const b of kindBtns) if (b.dataset.v === id) b.classList.remove('busy');
       if (want !== id || F.dead) return; // 等的時候又按了別種
       if (F.swim) handlers.swim({quiet: true});
+      if (F.walk) stopWalk();
+      F.act = null;
       if (chickOn) setChick(false);
       F.depth = 0;
       F.next = {id, B, quiet, quick};
-      if (!F.mo) startKind();
+      if (!F.mo && (settled() || quick || still.matches)) startKind(); // 走到一半、正在做動作：先站好再變
       sound.whoosh(true);
     };
     // 從現在這隻慢慢變成下一隻，高矮照真的比例：
@@ -247,7 +254,10 @@ export default {
       if (id === S.variant) return;
       K = KINDS[id];
       S.variant = id;
-      F.yaw = F.yawT = 0;
+      F.yaw = F.wk = F.sl = F.ak = 0;
+      F.act = null;
+      prints.clear();
+      model.setLegs(0);
       model.setBend(F.bend, F.wingIn, 0);
       model.morphTo(id, B, F.wingIn);
       env.set(K.land, zoomOf());
@@ -389,7 +399,7 @@ export default {
     ctx.canvas.addEventListener('pointerdown', (e) => F.tall && (td = [e.clientX, e.clientY]), {capture: true, ...ctx.sig});
     ctx.canvas.addEventListener('pointerup', (e) => {
       if (!F.tall) return;
-      e.stopImmediatePropagation();
+      F.ownUp = true; // 不能把事件攔下來：旋轉畫面的控制也要收到「放開」，不然會一直黏著滑鼠
       if (!td || Math.hypot(e.clientX - td[0], e.clientY - td[1]) > 10) return;
       tp.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
       tray.setFromCamera(tp, ctx.camera);
@@ -461,12 +471,151 @@ export default {
         } else sound.boop();
       },
     };
+    // ---- 走路：腳一步一步踩在地上、身體左右搖；雪地和冰上走一段就趴下來用肚子滑 ----
+    const LOOKS = {ice: '#8fb0cb', snow: '#93aec6', sand: '#a08c6c', dune: '#9c8656', gravel: '#77766f'};
+    const printC = new THREE.Color(), printN = new THREE.Color('#0b1a33');
+    const slides = () => K.land === 'ice' || K.land === 'snow';
+    const settled = () => (F.wk || 0) < 0.02 && (F.sl || 0) < 0.02 && (F.ak || 0) < 0.02;
+    const stopWalk = () => {
+      F.walk = false;
+      setBtn('walk', false, ['走路', 'Walk']);
+    };
+    handlers.walk = () => {
+      endKind();
+      if (F.walk) {
+        stopWalk();
+        sound.boop();
+        return;
+      }
+      if (F.tall) setTall(false);
+      if (S.layer) ctx.setLayer(0);
+      if (S.xray) app.querySelector('[data-act="xray"]').click();
+      if (S.selected) ctx.select(null);
+      if (F.swim) handlers.swim({quiet: true});
+      if (chickOn) setChick(false);
+      F.walk = true;
+      F.act = null;
+      F.walkT = 0;
+      $('#hint').classList.add('gone');
+      setBtn('walk', true, ['停下來', 'Stop']);
+      sound.pop(700);
+      if (slides()) sayPair('左右搖，左右搖，企鵝這樣走路比較省力。走累了，就趴下來用肚子滑！', 'Waddle, waddle! Rocking side to side saves energy. When it gets tired, it slides on its belly!');
+      else sayPair('左右搖，左右搖，企鵝這樣走路比較省力。', 'Waddle, waddle! Rocking side to side saves energy.');
+    };
+    const startAct = (id, side) => {
+      if (still.matches || F.walk || F.swim || F.k > 0.02 || F.mo || F.next || F.tall || chickOn) return;
+      F.act = {id, t: 0, s: side || (Math.random() < 0.5 ? -1 : 1)};
+      F.lastAct = id;
+    };
+    // 趴下時，身體中間離地多高（肚子最凸的地方剛好貼到地）
+    const bellyR = () => {
+      if (F.belly?.id !== S.variant) {
+        const box = new THREE.Box3();
+        let x = 0.1;
+        for (const m of model.parts.belly.meshes) if (!m.isInstancedMesh) (box.setFromBufferAttribute(m.geometry.attributes.position), (x = Math.max(x, box.max.x)));
+        F.belly = {id: S.variant, x: x - 0.008};
+      }
+      return F.belly.x;
+    };
+    F.ph = 0;
+    if (location.protocol === "file:") window.__act = (id, s) => ((F.act = null), startAct(id, s)); // 本機檢查動作用
+    F.wk = F.sl = F.ak = F.wx = F.walkT = F.slT = F.mk = F.slK = 0;
+    const ft = {}, bd = {}, off = [1, -1].map((side) => ({side, x: 0, y: 0, z: 0}));
+    const mR = new THREE.Matrix4(), qF = new THREE.Quaternion(), qR = new THREE.Quaternion(), fv = new THREE.Vector3(), ZAX = new THREE.Vector3(0, 0, 1);
+    /** 這一格站著、走路的姿勢 */
+    const pose = (dt, k, flat, seeIn) => {
+      const P = zero(), G = GAIT[S.variant], wob = still.matches ? 0 : 1;
+      if (F.walk && (S.layer || S.xray || F.tall || F.swim || chickOn || flat < 0.999)) stopWalk();
+      // 滑行：走 9 秒、滑 6 秒
+      F.walkT = F.walk && F.wk > 0.5 ? F.walkT + dt : F.walk ? F.walkT : 0;
+      const lie = F.walk && slides() && wob && F.walkT % 16 > 9.5;
+      F.slK = Math.min(1, Math.max(0, F.slK + (dt / (lie ? 0.75 : 1.0)) * (lie ? 1 : -1) * (F.next ? 2 : 1)));
+      F.sl = smooth(F.slK) * flat * (1 - k);
+      F.slT = F.slK > 0 ? F.slT + dt : 0;
+      const go = F.walk && F.k < 0.1 ? 1 : 0;
+      F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, F.next ? 9 : 4, dt);
+      const w = F.wk * (1 - F.sl) * flat * (1 - k);
+      // 站著時隔一兩秒就做一件事，不連續做同一件
+      const calm = !F.walk && F.wk < 0.05 && !F.mo && !F.next && !seeIn && !F.tall && !F.swim && F.k < 0.02 && !chickOn && wob && flat > 0.999;
+      F.rest = calm && !F.act ? (F.rest ?? 1.6) - dt : F.rest;
+      if (calm && !F.act && F.rest < 0) {
+        const list = ACT_IDS.filter((id) => id !== F.lastAct && (!S.selected || id === 'look'));
+        startAct(Math.random() < 0.3 && F.lastAct !== 'look' ? 'look' : list[(Math.random() * list.length) | 0] || 'look');
+        F.rest = 0.7 + Math.random() * 1.6;
+      }
+      if (F.act) {
+        const A = ACTS[F.act.id];
+        F.act.t += dt;
+        F.ak = approach(F.ak, calm ? 1 : 0, 9, dt);
+        const p = zero();
+        A.f(F.act.t, F.act.s, p);
+        for (const q in p) P[q] += p[q] * F.ak;
+        if (F.act.t > A.d || (!calm && F.ak < 0.02)) (F.act = null), (F.ak = 0);
+      } else F.ak = 0;
+      // 站著也會慢慢換腳站
+      const rest = flat * (1 - k) * (1 - F.sl) * (1 - w) * wob;
+      P.roll += (0.035 * Math.sin(F.t * 0.9) + 0.015 * Math.sin(F.t * 0.53 + 1)) * rest;
+      P.lean += 0.012 * Math.sin(F.t * 0.7) * rest;
+      P.lift = 0;
+      P.side = 0;
+      // 走路／原地踏步
+      const step = Math.max(w, P.march * 0.8);
+      const before = F.ph;
+      if (step > 0.001 && wob) F.ph += dt * G.cad * (0.35 + 0.65 * step);
+      const v = STRIDE * G.cad * (0.35 + 0.65 * step) * w; // 公尺／秒
+      F.wx += dt * 4 * (v + (F.sl * F.wk * (0.52 + 0.16 * Math.sin(F.slT * 7.5)))) * wob;
+      if (step > 0.001) {
+        bodyAt(F.ph, G, bd);
+        P.roll += bd.roll * step;
+        P.side += bd.side * step;
+        P.twist += bd.yaw * w;
+        P.lift += bd.lift * step;
+        P.lean += bd.lean * w;
+        // 頭盡量不晃：身體往哪邊斜、往哪邊扭，頭就補回來
+        P.tilt -= bd.roll * 0.8 * step;
+        P.yaw += (-bd.yaw * 0.9 + 0.28 * Math.sin(F.t * 0.6) * (Math.sin(F.t * 0.23) > 0 ? 1 : 0.3)) * w;
+        P.nod += (bd.nod - bd.lean * 0.3) * w;
+        P.bend -= bd.lean * 0.6 * w;
+        P.open += 0.40 * w;
+        P.wag = bd.roll * step;
+      }
+      if (F.sl > 0) P.open += 0;
+      // 腳留在地上：身體怎麼斜，腳都照地面的位置放（換算回身體裡面的座標）
+      const plant = (1 - k) * (1 - F.sl) * flat * wob;
+      F.plant = plant;
+      if (plant > 0.001) {
+        mR.makeRotationFromEuler(model.att.rotation.clone().set(P.roll, P.twist, P.lean)).transpose();
+        qR.setFromRotationMatrix(mR);
+        for (const o of off) {
+          const f = model.pivots.feet.find((x) => x.side === o.side), r = model.footRest(f), sg = Math.sign(r.z);
+          footAt(F.ph, sg, ft, false);
+          const inX = ft.x * w, amt = step;
+          // 往內踩一點，走起來才會搖
+          fv.set(r.x + inX - 0, r.y + ft.y * amt - P.lift, r.z * (1 - 0.16 * w) - P.side).applyMatrix4(mR);
+          fv.y /= 1 + P.tall;
+          (o.x = (fv.x - r.x) * plant), (o.y = (fv.y - r.y) * plant), (o.z = (fv.z - r.z) * plant);
+          (o.q ||= new THREE.Quaternion()).copy(qR).multiply(qF.setFromAxisAngle(ZAX, ft.r * amt));
+          // 剛踩下去：留腳印、輕輕一聲
+          const u0 = before + (sg > 0 ? 0 : 0.5), u1 = F.ph + (sg > 0 ? 0 : 0.5);
+          if (w > 0.4 && Math.floor(u1) !== Math.floor(u0)) {
+            if (K.land !== 'gravel') prints.add((r.x + 0.075 * 0.4) * 4 + F.wx, r.z * 0.84 * 4, -sg * 0.10);
+            sound.step(K.land === 'gravel' ? 1500 : 800);
+          }
+        }
+      }
+      return P;
+    };
     const chickHold = model.parts.chick.pieces[0].obj;
     const inner = model.pieces.filter((p) => ctx.layerOf[p.id] > 1);
 
     return {
       handlers,
-      onPick: (id) => (id === 'windpipe' && S.variant === 'african' ? sound.bray() : id === 'chick' && chirp()),
+      ownsPick: () => {
+        const v = F.ownUp;
+        F.ownUp = false;
+        return v;
+      },
+      onPick: (id) => (({head: 1, beak: 1, eyes: 1, wings: 1, feet: 1, belly: 1, back: 1, tail: 1})[id] && !S.layer && startAct({head: 'look', eyes: 'look', beak: 'call', wings: 'flap', feet: 'march', belly: 'preen', back: 'stretch', tail: 'shake'}[id]), id === 'windpipe' && S.variant === 'african' ? sound.bray() : id === 'chick' && chirp()),
       renderTexts() {
         for (const b of kindBtns) b.firstElementChild.innerHTML = HP(KINDS[b.dataset.v].short);
         $('#variant').setAttribute('aria-label', L('換一種企鵝', 'Choose a penguin'));
@@ -480,7 +629,7 @@ export default {
         const flat = 1 - clamp01(ex * 3);
         // ---- 換種類 ----
         if (F.mo) stepKind(dt);
-        if (!F.mo && F.next) startKind();
+        if (!F.mo && F.next && settled()) startKind();
         // ---- 比身高 ----
         if (F.tall) {
           if (S.layer || S.xray || ex > 0.002) setTall(false);
@@ -497,7 +646,10 @@ export default {
             g.userData.t += dt;
             const u = Math.max(0, g.userData.t - i * 0.07), s = still.matches ? 1 : 1 - Math.exp(-7 * u) * Math.cos(u * 12);
             g.scale.set(g.userData.k, g.userData.k * Math.max(0.01, s), g.userData.k);
-            g.rotation.x = still.matches ? 0 : Math.sin(F.t * 1.6 + i * 1.3) * 0.018;
+            // 每一隻照自己的節奏左右搖
+            const gp = F.t * GAIT[id].cad * 0.75 + i * 0.37, sway = still.matches ? 0 : Math.sin(gp * 6.283);
+            g.rotation.set(sway * 0.075, 0.5 + (still.matches ? 0 : 0.10 * Math.sin(F.t * 0.7 + i * 1.9)), 0);
+            g.position.y = still.matches ? 0 : Math.abs(sway) * 0.02;
           }
           bars.forEach((b, i) => at(names.children[ORDER.length + i], -0.9, b.h * 0.04, b.z));
         }
@@ -528,13 +680,16 @@ export default {
 
         // ---- 姿勢 ----
         const wob = still.matches ? 0 : 1;
-        const a = (-90 + F.pitch) * DEG * k;
-        const roll = Math.sin(F.t * 0.7) * 0.10 * k * wob;
-        const sway = Math.sin(F.t * 0.9) * 0.012 * (1 - k) * flat * wob;
-        model.att.rotation.set(sway + roll, 0, a);
-        // 轉軸在身體中間；游泳時輕輕上下浮
+        const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
+        const P = pose(dt, k, flat, seeIn);
+        const sl = F.sl, a = (-90 + F.pitch * k) * DEG * Math.min(1, k + sl) + (sl ? 0.06 * Math.sin(F.slT * 7.5) * sl : 0);
+        const roll = (Math.sin(F.t * 0.8) * 0.26 + Math.sin(F.t * 0.37) * 0.10) * k * wob;
+        model.att.rotation.set(roll + P.roll, P.twist + Math.sin(F.t * 0.55) * 0.14 * k * wob, a + P.lean);
+        // 轉軸在身體中間；游泳時輕輕上下浮；趴著滑的時候肚子貼地
         const c = Math.cos(a), s = Math.sin(a);
-        model.att.position.set(s * mid, mid - c * mid + (0.03 * Math.sin(F.t * 1.3) * wob) * k, 0);
+        model.att.position.set(s * mid, mid - c * mid + (0.045 * Math.sin(F.t * 1.3) * wob) * k + (bellyR() - mid) * sl + P.lift, P.side);
+        const breath = 1 + 0.009 * Math.sin(F.t * 1.9) * wob * flat * (1 - k);
+        model.att.scale.set(breath, 1 + P.tall, breath);
         // 翅膀：站著貼在身邊（偶爾抖一抖），游泳時往兩側張開，用寬的那一面上下划。
         // 拍五下、滑行一下；往下划比往上收用力；翼尖慢半拍，所以會彎；前緣順著划的方向壓下去，才像在推水。
         const beats = (F.flap / (2 * Math.PI)) % 6.5;
@@ -544,16 +699,25 @@ export default {
         const phase = (lag) => F.flap - lag + 0.28 * Math.sin(F.flap - lag);
         const shake = wob * Math.max(0, Math.sin(F.t * 0.45)) ** 14 * (1 - k) * flat;
         const cheer = F.chickT >= 0 && F.chickT < 1.6 && wob ? Math.sin((Math.PI * F.chickT) / 1.6) : 0;
-        const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
-        const still0 = k < 0.001 && shake < 0.002 && !cheer;
+        const w0 = F.wk * (1 - sl) * (1 - k) * flat, wOpen = P.open, sl2 = sl, still0 = k < 0.001 && shake < 0.002 && !cheer && !wOpen && !sl;
         if (!still0 || !F.wingRest || seeIn !== F.wingIn)
-          model.setWings((s, q, slope) => {
+          model.setWings((s, q, slope, side) => {
             const lag = 0.75 * s * s;
             const open = shake * (0.10 + 0.05 * Math.sin(F.t * 8 - s * 1.4)) + cheer * (0.22 + 0.13 * Math.sin(F.chickT * 13 - s * 1.4));
-            q.setFromAxisAngle(XAX, -open * (0.6 + 0.4 * s));
+            // 走路時左右兩邊輪流張大：往哪邊斜，那邊的翅膀就伸出去平衡
+            const bal = (P.wag || 0) * side * 0.9;
+            const out = open + wOpen * (wOpen > 0.5 ? 1 - 0.12 * Math.sin(F.t * 19 - s * 1.6) * s : 1) + bal;
+            q.setFromAxisAngle(XAX, -Math.max(0, out) * (0.6 + 0.4 * s));
+            if (w0 > 0) q.multiply(wq2.setFromAxisAngle(ZAX, -0.22 * w0 * (0.4 + 0.6 * s))); // 微微往後伸
+            if (sl2 > 0.001) {
+              // 趴著滑：翅膀張開，一前一後往後撥
+              const row = Math.sin(F.slT * 7.5 - s * 0.6);
+              wq1.setFromAxisAngle(YAX, -0.16 - 0.10 * row).multiply(wq2.setFromAxisAngle(XAX, 0.75 + 0.38 * row)).multiply(WING_OUT).multiply(wq2.setFromAxisAngle(XAX, slope * 0.85));
+              q.slerp(wq1, sl2);
+            }
             if (k < 0.001) return;
             const p = phase(lag), up = Math.cos(p), v = Math.sin(p); // up：1＝舉到最高；v：正的＝正在往下划
-            const flapA = amp * (-0.08 - 0.72 * up * (0.82 + 0.3 * s)) + (1 - amp) * -0.10;
+            const flapA = amp * (-0.08 - 0.88 * up * (0.82 + 0.3 * s)) + (1 - amp) * -0.10;
             const twist = amp * (v > 0 ? 0.46 : 0.34) * v * (0.3 + 0.7 * s) + 0.06;
             const sweep = 0.42 + 0.16 * s - 0.13 * amp * v + 0.32 * glide * (0.5 + 0.5 * s);
             wq1.setFromAxisAngle(YAX, flapA).multiply(wq2.setFromAxisAngle(XAX, sweep)).multiply(WING_OUT).multiply(wq2.setFromAxisAngle(YAX, twist)).multiply(wq2.setFromAxisAngle(XAX, slope * 0.85));
@@ -566,28 +730,24 @@ export default {
         model.att.position.y += 0.014 * push;
         model.att.rotation.z += 0.022 * Math.sin(phase(0.3)) * amp * k;
         // 腳往後收
-        model.setLegs(k);
-        for (const f of model.pivots.feet) f.g.rotation.z = -78 * DEG * k + Math.sin(F.t * 2.2 + f.side) * 0.06 * k * wob;
+        const tuck = Math.max(k, sl);
+        model.setLegs(tuck, F.plant > 0.001 ? off : null);
+        for (const f of model.pivots.feet) {
+          f.g.rotation.set(0, 0, -78 * DEG * tuck + Math.sin(F.t * 2.6 + f.side) * 0.14 * k * wob + (sl ? 0.45 * Math.max(0, Math.sin(F.slT * 7.5 + (f.side > 0 ? 0 : Math.PI))) * sl : 0));
+          if (F.plant > 0.001) f.g.quaternion.slerp(off.find((o) => o.side === f.side).q, F.plant);
+        }
         // 脖子：游泳往前看；有寶寶時低頭看牠
         let bT = (F.swim || F.k > 0.4 ? (F.up || !F.swim ? 54 : 74) * DEG : 0) + (chickOn && F.k < 0.3 ? -40 * DEG : 0);
+        if (sl > 0.2) bT = 70 * DEG;
+        bT += Math.sin(F.t * 0.9) * 0.12 * k * wob;
         if (ex > 0.02 && S.layer) bT = 0;
         F.bend = Math.abs(bT - F.bend) < 0.003 ? bT : approach(F.bend, bT, S.layer ? 9 : 2.6, dt);
         if (F.mo) F.bend = 0;
-        // 站著的時候：偶爾轉頭看看旁邊、眨眼、胸口跟著呼吸
-        const calm = !F.mo && !seeIn && !F.tall && k < 0.02 && !chickOn && wob;
-        F.lookT = (F.lookT ?? 3) - dt;
-        if (F.lookT < 0) {
-          F.yawT = Math.abs(F.yawT || 0) > 0.05 && Math.random() < 0.6 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.45);
-          F.lookT = 2.2 + Math.random() * 3.6;
-        }
-        const yT = calm ? F.yawT || 0 : 0;
-        F.yaw = Math.abs(yT - (F.yaw || 0)) < 0.004 ? yT : approach(F.yaw || 0, yT, 5, dt);
-        model.setBend(F.bend, seeIn, F.yaw);
+        F.yaw = P.yaw;
+        model.setBend(F.bend + P.bend, seeIn, P.yaw, P.tilt, P.nod);
         F.blinkT = (F.blinkT ?? 2) - dt;
         if (F.blinkT < -0.24) F.blinkT = 2 + Math.random() * 4;
         model.uBlink.value = F.blinkT < 0 && wob ? Math.sin((Math.PI * -F.blinkT) / 0.24) : 0;
-        const breath = 1 + 0.007 * Math.sin(F.t * 1.9) * wob * flat * (1 - k);
-        model.att.scale.set(breath, 1, breath);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;
         // 寶寶：住巢裡、地洞口的站在大人腳前面的地上，不踩在腳上
@@ -596,8 +756,12 @@ export default {
         // 寶寶：左右搖、上下點
         if (F.chickT >= 0) F.chickT += dt;
         if (chickOn && wob) {
-          chickHold.rotation.z = Math.sin(F.t * 1.7) * 0.02 * flat;
-          chickHold.position.y += Math.abs(Math.sin(F.t * 2.3)) * 0.003 * flat;
+          // 搖搖擺擺，隔一陣子興奮地跳幾下
+          const hop = Math.max(0, Math.sin(F.t * 0.8)) ** 6;
+          chickHold.rotation.x = Math.sin(F.t * 2.6) * 0.09 * flat;
+          chickHold.rotation.y = Math.sin(F.t * 1.1) * 0.22 * flat;
+          chickHold.rotation.z = Math.sin(F.t * 1.7) * 0.03 * flat;
+          chickHold.position.y += (Math.abs(Math.sin(F.t * 2.6)) * 0.004 + Math.abs(Math.sin(F.t * 8)) * 0.018 * hop) * flat;
         }
         // 羽片：零件變淡時縮起來，只留貼圖
         for (const f of model.feathers) {
@@ -632,9 +796,10 @@ export default {
         glow.intensity = 0.7 * auroraM.uniforms.uK.value;
         F.aurora = approach(F.aurora, K.aurora ? 1 : 0, 3, dt);
         auroraM.uniforms.uK.value *= F.aurora;
-        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1) * (F.ground ?? 1), F.nest * flat * (1 - tk));
+        place.update((1 - clamp01(ex * 6)) * (1 - clamp01(tk * 1.6)) * (F.tall ? 0 : 1) * (F.ground ?? 1), F.nest * flat * (1 - tk), F.wx);
         F.envK = approach(F.envK ?? 1, F.tall ? 0 : 1, 6, dt);
-        env.update({k: (1 - clamp01(ex * 4)) * (1 - clamp01(tk * 1.6)) * F.envK, night: smooth(S.nightK || 0), t: still.matches ? 0 : F.t, camera: ctx.camera, dolly: F.mo ? model.root.scale.x / 4 : 1, sun: sunDir});
+        env.update({k: (1 - clamp01(ex * 4)) * (1 - clamp01(tk * 1.6)) * F.envK, night: smooth(S.nightK || 0), t: still.matches ? 0 : F.t, camera: ctx.camera, dolly: F.mo ? model.root.scale.x / 4 : 1, sun: sunDir, walk: F.wx});
+        prints.update(F.wx, dt, env.u.uK.value * (F.ground ?? 1) * 0.55, printC.set(LOOKS[K.land]).lerp(printN, smooth(S.nightK || 0)));
         aurora.visible = auroraM.uniforms.uK.value > 0.01;
         sea.visible = tk > 0.02;
         if (sea.visible) {

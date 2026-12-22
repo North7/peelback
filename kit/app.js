@@ -1072,6 +1072,7 @@ ${
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 500;
     down = null;
+    if (ext.ownsPick?.()) return; // 這一下車子自己處理了（企鵝比身高）
     if (moved > 10 || !quick) return;
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);

@@ -29,6 +29,45 @@ function dequant(g, n, B) {
   for (let i = 0; i < n * 3; i++) p[i] = g.q[i % 3] + q[i] * g.q[3 + (i % 3)];
   return p;
 }
+/** 頭和身體是兩塊，抬頭時接縫會裂開一條細線：頭的下緣往下、往裡接一小圈同色的襯裡，從裂縫看進去還是羽毛 */
+function lining(geo) {
+  const p = geo.attributes.position.array, n = geo.attributes.normal.array, idx = geo.index.array, N = p.length / 3;
+  const ids = new Map(), w = new Uint32Array(N);
+  for (let i = 0; i < N; i++) {
+    const k = [0, 1, 2].map((q) => Math.round(p[i * 3 + q] * 2e4)).join();
+    if (!ids.has(k)) ids.set(k, ids.size);
+    w[i] = ids.get(k);
+  }
+  const edge = new Map(); // 只有一個三角形用到的邊＝開口
+  const rim = (i) => n[i * 3 + 1] < -0.6 && p[i * 3 + 1] < 0.92; // 羽毛厚度朝下的那一面不算，要從最外面那圈接，不然會翹到身體外面
+  for (let i = 0; i < idx.length; i += 3) for (let q = 0; q < 3; q++) {
+    if (rim(idx[i]) && rim(idx[i + 1]) && rim(idx[i + 2])) continue;
+    const i0 = idx[i + q], i1 = idx[i + ((q + 1) % 3)], a = w[i0], b = w[i1], k = a < b ? a * 1e6 + b : b * 1e6 + a;
+    edge.set(k, edge.has(k) ? null : [i0, i1]);
+  }
+  const src = [], at = new Map(), tri = [];
+  const low = (i) => (at.has(i) || (at.set(i, N + src.length), src.push(i)), at.get(i));
+  for (const e of edge.values()) {
+    if (!e || p[e[0] * 3 + 1] > 0.92 || p[e[1] * 3 + 1] > 0.92) continue; // 只有脖子那一圈，嘴巴那邊不用
+    const [i, j] = e;
+    tri.push(j, i, low(i), j, low(i), low(j));
+  }
+  for (const [k, A] of Object.entries(geo.attributes)) {
+    const z = A.itemSize, a = new Float32Array(A.array.length + src.length * z);
+    a.set(A.array);
+    src.forEach((i, m) => {
+      for (let q = 0; q < z; q++) a[(N + m) * z + q] = A.array[i * z + q];
+      if (k !== 'position') return;
+      const ny = n[i * 3 + 1], d = [ny * n[i * 3], ny * ny - 1, ny * n[i * 3 + 2]], l = Math.hypot(...d) || 1;
+      for (let q = 0; q < 3; q++) a[(N + m) * 3 + q] += (d[q] / l) * 0.008 - n[i * 3 + q] * 0.0022;
+    });
+    geo.setAttribute(k, new THREE.BufferAttribute(a, z));
+  }
+  const I = new Uint32Array(idx.length + tri.length);
+  I.set(idx);
+  I.set(tri, idx.length);
+  geo.setIndex(new THREE.BufferAttribute(I, 1));
+}
 function geoOf(g, flip, B = BIN) {
   const pos = dequant(g, g.nv, B);
   const n8 = arr(Int8Array, g.nor, g.nv * 3, B);
@@ -52,6 +91,7 @@ function geoOf(g, flip, B = BIN) {
   }
   else if (B !== BIN) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.nv * 3).fill(1), 3)); // 顏色都在貼圖裡
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  if (g.name === 'head' && g.mat === 'feather') lining(geo);
   if (g.name === 'eye') {
     // 眼珠：每一點在眼球上的位置（中心 0、邊緣 1，z 正的朝外），虹膜和瞳孔在著色器裡畫
     geo.computeBoundingBox();
@@ -312,42 +352,41 @@ export function buildPenguin() {
   let Y0 = 0.48, Y1 = 0.915, YH = 0.70, CX = 0.015, CS = 0.02;
   const N = 64;
   const cx = (y) => CX + (y - Y0) * CS; // 彎的時候長度不變的那條線：偏後面一點，後頸才不會擠在一起
-  const pathX = new Float32Array(N + 1), pathY = new Float32Array(N + 1);
   const sm = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));
   /** 高度比例 k 的地方彎了幾成：大部分由身體上段慢慢彎，剩下的由頭和脖子交接的地方轉 */
   const share = (k) => 0.65 * sm(k) + 0.35 * sm((k * (Y1 - Y0) + Y0 - YH) / (Y1 - YH));
-  let bendA = 0, yawA = 0;
-  const setPath = (A) => {
-    pathX[0] = cx(Y0);
-    pathY[0] = Y0;
+  // 每一段高度一組：3×3 轉多少 ＋ 那一段中心移到哪裡。順序是點頭 → 轉頭 → 側傾 → 整條彎
+  const NK = 12, neck = new Float32Array((N + 1) * NK), FN = 1024, fine = new Float32Array((FN + 1) * NK);
+  const nm = new THREE.Matrix4(), nr = new THREE.Matrix4(), nt = new THREE.Vector3(), nc = new THREE.Vector3();
+  /** [彎, 轉, 側傾, 點頭] */
+  const setPath = ([A, yaw, roll, nod]) => {
     const dy = (Y1 - Y0) / N;
-    for (let i = 0; i < N; i++) {
-      const a = A * share((i + 0.5) / N);
-      pathX[i + 1] = pathX[i] + CS * dy - Math.sin(a) * dy;
-      pathY[i + 1] = pathY[i] + Math.cos(a) * dy;
+    nc.set(cx(Y0), Y0, 0);
+    for (let i = 0; i <= N; i++) {
+      const k = i / N, up = sm((k - 0.5) / 0.5);
+      nm.makeRotationZ(A * share(k)).multiply(nr.makeRotationX(roll * sm(k))).multiply(nr.makeRotationY(yaw * up)).multiply(nr.makeRotationZ(nod * sm((k - 0.58) / 0.42)));
+      const e = nm.elements, o = i * NK;
+      for (let r = 0; r < 3; r++) (neck[o + r * 4] = e[r]), (neck[o + r * 4 + 1] = e[r + 4]), (neck[o + r * 4 + 2] = e[r + 8]), (neck[o + r * 4 + 3] = nc.getComponent(r));
+      nc.add(nt.set(CS * dy, dy, 0).applyMatrix4(nm));
+    }
+    // 切細成 1024 段，每一點直接查最近的一段，不用再內插
+    for (let j = 0; j <= FN; j++) {
+      const f = (j / FN) * N, i = Math.min(N - 1, f | 0), t = f - i, o = i * NK;
+      for (let q = 0; q < NK; q++) fine[j * NK + q] = neck[o + q] + (neck[o + q + NK] - neck[o + q]) * t;
     }
   };
-  /** 把一點彎過去，回傳角度 */
-  const out = [0, 0, 0];
-  const bendPt = (x, y) => {
-    const k = Math.min(1, (y - Y0) / (Y1 - Y0));
-    const a = bendA * share(k);
-    const fi = Math.min(N - 1e-4, k * N), i = Math.floor(fi), t = fi - i;
-    const px = pathX[i] + (pathX[i + 1] - pathX[i]) * t, py = pathY[i] + (pathY[i + 1] - pathY[i]) * t;
-    const dx = x - cx(Math.min(y, Y1)), dy = Math.max(0, y - Y1);
-    out[0] = px + Math.cos(a) * dx - Math.sin(a) * dy;
-    out[1] = py + Math.sin(a) * dx + Math.cos(a) * dy;
-    out[2] = a;
+  const nk = new Float32Array(NK);
+  /** 高度 y 的那一段：寫進 nk */
+  const at = (y) => {
+    const f = Math.min(N - 1e-4, Math.max(0, ((y - Y0) / (Y1 - Y0)) * N)), i = f | 0, t = f - i, o = i * NK;
+    for (let q = 0; q < NK; q++) nk[q] = neck[o + q] + (neck[o + q + NK] - neck[o + q]) * t;
   };
-  /** 轉頭：先繞脖子轉（下面少、頭最多），再彎。寫進 yw：[x, z, cos, sin] */
-  const yw = [0, 0, 1, 0];
-  const yawPt = (x, y, z) => {
-    if (!yawA) return (yw[0] = x), (yw[1] = z);
-    const a = yawA * sm((y - Y0) / (Y1 - Y0) * 1.25 - 0.25), c = (yw[2] = Math.cos(a)), s = (yw[3] = Math.sin(a)), o = cx(Math.min(y, Y1));
-    (yw[0] = o + c * (x - o) + s * z), (yw[1] = -s * (x - o) + c * z);
+  const put = (a, o, x, y, z, h) => {
+    a[o] = nk[0] * x + nk[1] * y + nk[2] * z + (h ? nk[3] : 0);
+    a[o + 1] = nk[4] * x + nk[5] * y + nk[6] * z + (h ? nk[7] : 0);
+    a[o + 2] = nk[8] * x + nk[9] * y + nk[10] * z + (h ? nk[11] : 0);
   };
   const apply = (b) => {
-    (yw[2] = 1), (yw[3] = 0);
     if (!b.src) {
       const a = b.inst ? b.m.instanceMatrix.array : b.m.geometry.attributes.position.array;
       b.src = a.slice();
@@ -357,63 +396,64 @@ export function buildPenguin() {
       if (!b.inst) b.nsrc = b.m.geometry.attributes.normal.array.slice();
     }
     if (!b.ids.length) return;
-    if (b.inst) {
-      const a = b.m.instanceMatrix.array, s = b.src;
-      for (const id of b.ids) {
-        const o = id * 16;
-        yawPt(s[o + 12], s[o + 13], s[o + 14]);
-        bendPt(yw[0], s[o + 13]);
-        a[o + 14] = yw[1];
-        const c = Math.cos(out[2]), n = Math.sin(out[2]);
-        for (let q = 0; q < 12; q += 4) {
-          const u = yw[2] * s[o + q] + yw[3] * s[o + q + 2];
-          a[o + q + 2] = -yw[3] * s[o + q] + yw[2] * s[o + q + 2];
-          (a[o + q] = c * u - n * s[o + q + 1]), (a[o + q + 1] = n * u + c * s[o + q + 1]);
-        }
-        a[o + 12] = out[0];
-        a[o + 13] = out[1];
+    const s = b.src, st = b.inst ? 16 : 3, po = b.inst ? 12 : 0, n = b.ids.length;
+    if (!b.loc) {
+      // 每一點在哪一段、離中心多遠：形狀不變就不用再算
+      b.loc = new Float32Array(n * 3);
+      b.seg = new Uint32Array(n);
+      for (let i = 0; i < n; i++) {
+        const o = b.ids[i] * st + po, y = s[o + 1];
+        b.loc[i * 3] = s[o] - cx(Math.min(y, Y1));
+        b.loc[i * 3 + 1] = Math.max(0, y - Y1);
+        b.loc[i * 3 + 2] = s[o + 2];
+        b.seg[i] = Math.round(Math.min(1, (y - Y0) / (Y1 - Y0)) * FN) * NK;
       }
-      b.m.instanceMatrix.needsUpdate = true;
-    } else {
-      const P = b.m.geometry.attributes.position, Q = b.m.geometry.attributes.normal, a = P.array, nn = Q.array, s = b.src, ns = b.nsrc;
-      for (const id of b.ids) {
-        const o = id * 3;
-        yawPt(s[o], s[o + 1], s[o + 2]);
-        bendPt(yw[0], s[o + 1]);
-        a[o + 2] = yw[1];
-        const u = yw[2] * ns[o] + yw[3] * ns[o + 2];
-        nn[o + 2] = -yw[3] * ns[o] + yw[2] * ns[o + 2];
-        const c = Math.cos(out[2]), n = Math.sin(out[2]);
-        a[o] = out[0];
-        a[o + 1] = out[1];
-        nn[o] = c * u - n * ns[o + 1];
-        nn[o + 1] = n * u + c * ns[o + 1];
-      }
-      P.needsUpdate = Q.needsUpdate = true;
     }
+    const {ids, loc, seg} = b, m = fine;
+    const a = b.inst ? b.m.instanceMatrix.array : b.m.geometry.attributes.position.array, nn = b.inst ? null : b.m.geometry.attributes.normal.array, ns = b.nsrc;
+    for (let i = 0; i < n; i++) {
+      const g = seg[i], o = ids[i] * st, l = i * 3, x = loc[l], y = loc[l + 1], z = loc[l + 2];
+      const m0 = m[g], m1 = m[g + 1], m2 = m[g + 2], m4 = m[g + 4], m5 = m[g + 5], m6 = m[g + 6], m8 = m[g + 8], m9 = m[g + 9], m10 = m[g + 10];
+      a[o + po] = m0 * x + m1 * y + m2 * z + m[g + 3];
+      a[o + po + 1] = m4 * x + m5 * y + m6 * z + m[g + 7];
+      a[o + po + 2] = m8 * x + m9 * y + m10 * z + m[g + 11];
+      if (nn) {
+        const X = ns[o], Y = ns[o + 1], Z = ns[o + 2];
+        nn[o] = m0 * X + m1 * Y + m2 * Z;
+        nn[o + 1] = m4 * X + m5 * Y + m6 * Z;
+        nn[o + 2] = m8 * X + m9 * Y + m10 * Z;
+      } else
+        for (let q = o; q < o + 12; q += 4) {
+          const X = s[q], Y = s[q + 1], Z = s[q + 2];
+          a[q] = m0 * X + m1 * Y + m2 * Z;
+          a[q + 1] = m4 * X + m5 * Y + m6 * Z;
+          a[q + 2] = m8 * X + m9 * Y + m10 * Z;
+        }
+    }
+    if (b.inst) b.m.instanceMatrix.needsUpdate = true;
+    else b.m.geometry.attributes.position.needsUpdate = b.m.geometry.attributes.normal.needsUpdate = true;
   };
-  let doneOut = 0, doneIn = 0, doneYaw = 0, morph = null; // morph：正在從一種變成另一種，這時脖子和翅膀先不動
-  const setBend = (A, inner, yaw = 0) => {
+  let doneOut = [0, 0, 0, 0], doneIn = [0, 0, 0, 0], morph = null; // morph：正在從一種變成另一種，這時脖子和翅膀先不動
+  const far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) >= 0.002);
+  const sh = [0, 0, 0];
+  /** 彎脖子 A（正的抬頭）、轉頭 yaw、側傾 roll、只有頭點 nod；inner＝裡面的骨頭也要跟著 */
+  const setBend = (A, inner, yaw = 0, roll = 0, nod = 0) => {
     if (morph) return;
-    bendA = A;
-    if (Math.abs(A - doneOut) < 0.002 && Math.abs(yaw - doneYaw) < 0.002 && (!inner || Math.abs(A - doneIn) < 0.002)) return;
-    if (Math.abs(A) < 0.002) bendA = A = 0;
-    setPath(A);
-    yawA = yaw;
-    if (A !== doneOut || yaw !== doneYaw) for (const b of bend.outer) apply(b);
-    doneOut = A;
-    doneYaw = yaw;
-    yawA = 0; // 裡面的骨頭只在看得到的時候算，那時頭一定是正的
+    const v = [A, yaw, roll, nod].map((x) => (Math.abs(x) < 0.002 ? 0 : x));
+    const doOut = far(v, doneOut), doIn = inner && far(v, doneIn);
+    if (!doOut && !doIn) return;
+    setPath(v);
+    if (doOut) {
+      for (const b of bend.outer) apply(b);
+      doneOut = v;
+    }
     // 肩膀跟著身體上段移一點，翅膀才不會脫開
-    for (const id of ['wings', 'wingBones'])
-      for (const w of pivots[id]) {
-        bendPt(WX, WY);
-        w.g.position.x = out[0];
-        w.g.position.y = out[1];
-      }
-    if (inner && A !== doneIn) {
+    at(WY);
+    put(sh, 0, WX - cx(WY), 0, 0, true);
+    for (const id of ['wings', 'wingBones']) for (const w of pivots[id]) (w.g.position.x = sh[0]), (w.g.position.y = sh[1]);
+    if (doIn) {
       for (const b of bend.inner) apply(b);
-      doneIn = A;
+      doneIn = v;
     }
   };
   // ---- 翅膀：從肩膀到翼尖切成很多小段，每段各自轉一點，整支才會彎、會扭（只算 z 是正的那一邊，f＝1；另一邊鏡射） ----
@@ -466,15 +506,14 @@ export function buildPenguin() {
     for (const w of [...wing.skin, ...wing.bone]) initWing(w);
   };
   initWings();
-  const seg = new Float32Array((WN + 1) * 12); // 每段：3×3 轉多少 ＋ 位移
+  const segs = {1: new Float32Array((WN + 1) * 12), '-1': new Float32Array((WN + 1) * 12)}; // 每段：3×3 轉多少 ＋ 位移
   const wq = new THREE.Quaternion(), wp = new THREE.Vector3(), wd = new THREE.Vector3(), wm = new THREE.Matrix4();
-  /** turn(s, q, slope)：把離肩膀 s（0～1）那一段要轉的角度寫進 q；inner＝骨頭也要動（看得到的時候才算） */
-  const setWings = (turn, inner) => {
-    if (morph) return;
+  const segOf = (turn, side) => {
+    const seg = segs[side];
     wp.set(WX, WY, WZ);
     wd.copy(mid[0]).sub(wp);
     for (let i = 0; i <= WN; i++) {
-      turn(i / WN, wq, slope[i]);
+      turn(i / WN, wq, slope[i], side);
       wp.add(wd.applyQuaternion(wq));
       const e = wm.makeRotationFromQuaternion(wq).elements, c = mid[i], o = i * 12;
       for (let r = 0; r < 3; r++) {
@@ -485,9 +524,14 @@ export function buildPenguin() {
       }
       if (i < WN) wd.copy(mid[i + 1]).sub(c);
     }
+  };
+  /** turn(s, q, slope, side)：把離肩膀 s（0～1）那一段要轉的角度寫進 q，side 1＝右邊、-1＝左邊（左邊會自己鏡射）；inner＝骨頭也要動（看得到的時候才算） */
+  const setWings = (turn, inner) => {
+    if (morph) return;
+    for (const f of [1, -1]) segOf(turn, f);
     const t = new Float32Array(12);
     for (const w of inner ? [...wing.skin, ...wing.bone] : wing.skin) {
-      const s = w.src, f = w.f, n = w.at.length, a = w.inst ? w.m.instanceMatrix.array : w.m.geometry.attributes.position.array, nn = w.inst ? null : w.m.geometry.attributes.normal.array, ns = w.nsrc;
+      const seg = segs[w.f], s = w.src, f = w.f, n = w.at.length, a = w.inst ? w.m.instanceMatrix.array : w.m.geometry.attributes.position.array, nn = w.inst ? null : w.m.geometry.attributes.normal.array, ns = w.nsrc;
       for (let i = 0; i < n; i++) {
         const u = w.at[i], j = Math.min(WN - 1, u | 0), k = u - j, o = j * 12;
         for (let q = 0; q < 12; q++) t[q] = seg[o + q] + (seg[o + q + 12] - seg[o + q]) * k;
@@ -516,37 +560,48 @@ export function buildPenguin() {
   // ---- 腿：游泳時往後收。褲管縮進身體、下面收窄，腳移到褲管中間，不會看到切平的底 ----
   const legs = all.filter((o) => o.part === 'belly' && (o.mat === 'white_feather' || (o.inst && META.cards[o.card].name === 'fur_leg'))).map((o) => ({o}));
   const ankles = all.filter((o) => o.part === 'feet' && o.mat === 'foot').map((o) => ({o})); // 腳踝上面那一段平常藏在褲管裡，腳往後轉時要收掉
-  let legK = 0, LEG = {top: 0.21, low: 0.03, s: 1};
-  const setLegs = (k) => {
-    if (morph || Math.abs(k - legK) < 0.002) return;
+  let legK = 0, ankK = 0, legMoved = false, LEG = {top: 0.21, low: 0.03, s: 1};
+  /** 腳踝在哪裡（站好的時候） */
+  const footRest = (f) => (f.rest ||= f.g.position.clone());
+  /** k：游泳時收幾成；off：[{side, x, y, z}] 走路時每隻腳離開原位多少，褲管下面跟著拉過去 */
+  const setLegs = (k, off = null) => {
     if (k < 0.002) k = 0;
+    const same = Math.abs(k - legK) < 0.002;
+    if (morph || (same && !off && !legMoved)) return;
+    const kA = Math.max(k, off ? 0.85 : 0), swim = Math.abs(kA - ankK) > 0.002; // 走路時腳掌會翹，腳踝上段也要收，才不會穿出褲管
+    ankK = kA;
     legK = k;
-    const {top, low, s} = LEG, f0 = pivots.feet[0];
-    f0.x0 ??= f0.g.position.x;
-    f0.y0 ??= f0.g.position.y;
-    const cx = f0.x0 + 0.008 * s, cz = Math.abs(f0.g.position.z), up = 0.045 * s * k;
+    legMoved = !!off;
+    const {top, low, s} = LEG, f0 = pivots.feet[0], r0 = footRest(f0);
+    const cx = r0.x + 0.008 * s, cz = Math.abs(r0.z), up = 0.045 * s * k;
     for (const l of legs) {
       const {o} = l, st = o.inst ? 16 : 3, at = o.inst ? 12 : 0, B = o.inst ? o.m.instanceMatrix : o.m.geometry.attributes.position, a = B.array;
       l.src ||= a.slice();
+      const d = off?.find((v) => v.side === (o.side || 1)), c = -cz * Math.sign(o.side); // 模型檔裡的那一邊 z 是負的
       for (let i = at; i < a.length; i += st) {
-        const x = l.src[i], y = l.src[i + 1], z = l.src[i + 2], t = k * (1 - ss01((y - low) / (top - low))), c = -cz * Math.sign(o.side); // 模型檔裡的那一邊 z 是負的
+        const x = l.src[i], y = l.src[i + 1], z = l.src[i + 2], g = 1 - ss01((y - low) / (top - low)), t = k * g;
         a[i] = cx - 0.030 * s * t + (x - cx) * (1 - 0.42 * t);
         a[i + 1] = y + up + 0.022 * s * t;
         a[i + 2] = c + (z - c) * (1 - 0.36 * t);
+        if (d) (a[i] += d.x * g), (a[i + 1] += d.y * g), (a[i + 2] += d.z * g);
       }
       B.needsUpdate = true;
     }
-    for (const l of ankles) {
-      const B = l.o.m.geometry.attributes.position, a = B.array, cut = 0.046 * s;
-      l.src ||= a.slice();
-      for (let i = 0; i < a.length; i += 3) {
-        const x = l.src[i], y = l.src[i + 1], over = Math.max(0, y - cut), t = k * ss01(over / (0.02 * s));
-        a[i] = x + (f0.x0 - 0.004 * s - x) * 0.35 * t;
-        a[i + 1] = y - over * 0.9 * k;
+    if (swim)
+      for (const l of ankles) {
+        const B = l.o.m.geometry.attributes.position, a = B.array, cut = 0.046 * s;
+        l.src ||= a.slice();
+        for (let i = 0; i < a.length; i += 3) {
+          const x = l.src[i], y = l.src[i + 1], over = Math.max(0, y - cut), t = kA * ss01(over / (0.02 * s));
+          a[i] = x + (r0.x - 0.004 * s - x) * 0.35 * t;
+          a[i + 1] = y - over * 0.9 * kA;
+        }
+        B.needsUpdate = true;
       }
-      B.needsUpdate = true;
+    for (const f of pivots.feet) {
+      const r = footRest(f), d = off?.find((v) => v.side === f.side);
+      f.g.position.set(r.x + 0.012 * s * k + (d?.x || 0), r.y + up + (d?.y || 0), r.z + (d?.z || 0));
     }
-    for (const f of pivots.feet) (f.g.position.x = f0.x0 + 0.012 * s * k), (f.g.position.y = f0.y0 + up);
   };
   // 彎脖子時包圍盒不重算：先放大一點，頭才不會在畫面邊緣被當成看不到
   for (const b of bend.outer) b.m.frustumCulled = false;
@@ -696,11 +751,12 @@ export function buildPenguin() {
     WY1 = at('wings', [0, 0.28, 0])[1];
     const c0 = at('head', [0.015, 0.48, 0]), c1 = at('head', [0.0237, 0.915, 0]);
     (Y0 = c0[1]), (Y1 = c1[1]), (YH = at('head', [0, 0.7, 0])[1]), (CX = c0[0]), (CS = (c1[0] - c0[0]) / (Y1 - Y0));
-    for (const b of [...bend.outer, ...bend.inner]) b.src = b.nsrc = null;
-    doneOut = doneIn = doneYaw = 0;
+    for (const b of [...bend.outer, ...bend.inner]) b.src = b.nsrc = b.loc = null;
+    doneOut = [0, 0, 0, 0];
+    doneIn = [0, 0, 0, 0];
     initWings();
     for (const l of [...legs, ...ankles]) l.src = null;
-    pivots.feet[0].x0 = pivots.feet[0].y0 = undefined;
+    for (const f of pivots.feet) f.rest = null;
     LEG = {top: at('belly', [0, 0.21, 0])[1], low: at('belly', [0, 0.03, 0])[1], s: SHAPE[id]?.foot || 1};
     species = id;
   };
@@ -874,6 +930,6 @@ export function buildPenguin() {
     g.userData.own = own;
     return g;
   };
-  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, uBlink, uFar, uSoft, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
+  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, footRest, uBlink, uFar, uSoft, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
 }
 const ss01 = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));

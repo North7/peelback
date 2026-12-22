@@ -21,12 +21,12 @@ const NOISE = `
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p){ return 0.5 * vn(p) + 0.27 * vn(p * 2.03 + 7.1) + 0.15 * vn(p * 4.1 + 3.7) + 0.08 * vn(p * 8.3 + 1.9); }
 `;
-const HEAD = `uniform vec3 top, hor, a, b, seaN, seaF, far; uniform float shore, peb, grain, rip, hill, block, cloud, uK, uN, uT, uZoom, uDip; uniform vec2 uSea; uniform vec3 uSun;
+const HEAD = `uniform vec3 top, hor, a, b, seaN, seaF, far; uniform float shore, peb, grain, rip, hill, block, cloud, uK, uN, uT, uZoom, uDip, uWalk; uniform vec2 uSea; uniform vec3 uSun;
   vec3 night(vec3 c){ return mix(c, c * vec3(0.040, 0.062, 0.115), uN); }
 `;
 
 export function makeEnv() {
-  const u = {uK: {value: 0}, uN: {value: 0}, uT: {value: 0}, uZoom: {value: 1}, uDip: {value: 0}, uSea: {value: SEA}, uSun: {value: new THREE.Vector3(0.6, 0.6, 0.3)}};
+  const u = {uK: {value: 0}, uN: {value: 0}, uT: {value: 0}, uZoom: {value: 1}, uDip: {value: 0}, uWalk: {value: 0}, uSea: {value: SEA}, uSun: {value: new THREE.Vector3(0.6, 0.6, 0.3)}};
   for (const k of COLS) u[k] = {value: col(LANDS.ice[k])};
   for (const k of NUMS) u[k] = {value: LANDS.ice[k]};
   const opt = {uniforms: u, transparent: true, depthWrite: false};
@@ -42,7 +42,7 @@ export function makeEnv() {
         return rip * (0.55 * w + 0.25 * fbm(p * 1.3)) + (1.0 - rip) * 0.45 * fbm(p * 0.9) + fine * 0.10 * vn(p * 9.0) + fine * 0.05 * vn(p * 23.0);
       }
       void main(){
-        vec2 p = vW.xz / uZoom;
+        vec2 p = (vW.xz + vec2(uWalk, 0.0)) / uZoom; // 走路時地面往後退；海岸的遠近不變
         float dc = distance(vW.xz, cameraPosition.xz), px = max(fwidth(p.x), fwidth(p.y));
         float fine = 1.0 - smoothstep(0.01, 0.06, px);
         float e = 0.035 + px, h0 = height(p, fine), hx = height(p + vec2(e, 0.0), fine), hz = height(p + vec2(0.0, e), fine);
@@ -64,7 +64,7 @@ export function makeEnv() {
           c = mix(c, mix(c * 0.55, stone, max(k1, k2)), nearK * clamp(cover, 0.0, 1.0) * 0.9);
         }
         // 海：岸邊濕濕的一圈、白色的浪、遠處越來越深
-        float s = dot(p, uSea) - shore / uZoom + 2.6 * (fbm(vec2(dot(p, vec2(uSea.y, -uSea.x)) * 0.16, 2.0)) - 0.5) * 2.0 / uZoom;
+        float s = dot(vW.xz / uZoom, uSea) - shore / uZoom + 2.6 * (fbm(vec2(dot(p, vec2(uSea.y, -uSea.x)) * 0.16, 2.0)) - 0.5) * 2.0 / uZoom;
         float wash = 0.45 * sin(uT * 0.55) + 0.25 * sin(uT * 0.31 + 1.0), z = s * uZoom;
         c *= 1.0 - 0.34 * smoothstep(-2.6, -0.3, z + wash) * (1.0 - 0.6 * block);
         if (z > -1.5) {
@@ -162,7 +162,8 @@ export function makeEnv() {
       u.shore.value = 1 / (1 / from.shore + (1 / to.shore - 1 / from.shore) * e);
       u.uZoom.base = from.zoom * (to.zoom / from.zoom) ** e;
     },
-    update({k, night, t, camera, dolly, sun}) {
+    update({k, night, t, camera, dolly, sun, walk}) {
+      u.uWalk.value = walk;
       u.uK.value = k;
       u.uN.value = night;
       u.uT.value = t;
