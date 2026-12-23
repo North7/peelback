@@ -109,13 +109,13 @@ function fluff(d, A) {
   const n = d.skin.n, L = new Uint8Array(n), {b, w, p} = d.skin, by = new Float32Array(36), u = d.u, ex = d.eye[0];
   for (let i = 0; i <= 9; i++) by[i] = 1;
   for (let i = 10; i < 18; i++) by[i] = 0.8 - 0.05 * (i - 10);
-  by[9] = 0; by[8] = 0.42;
+  by[9] = 0; by[8] = 0.22;
   for (const s of [0, 4]) (by[18 + s] = 0.95), (by[19 + s] = 0.42), (by[26 + s] = 0.7), (by[27 + s] = 0.4);
   for (let i = 0; i < n; i++) {
     let v = 0;
     for (let k = 0; k < 4; k++) v += by[b[i * 4 + k]] * w[i * 4 + k] / 255;
-    const x = p[i * 3], face = 1 - THREE.MathUtils.smoothstep(x, ex - d.head * 0.05, ex + d.head * 0.42), eyeD = Math.hypot(x - ex, p[i * 3 + 1] - d.eye[1], Math.abs(p[i * 3 + 2]) - d.eye[2]);
-    v *= Math.max(face, 0) * THREE.MathUtils.smoothstep(eyeD, d.eyeR * 1.3, d.eyeR * 3.0);
+    const x = p[i * 3], face = 1 - THREE.MathUtils.smoothstep(x, ex - d.head * 0.22, ex + d.head * 0.09), eyeD = Math.hypot(x - ex, p[i * 3 + 1] - d.eye[1], Math.abs(p[i * 3 + 2]) - d.eye[2]);
+    v *= Math.max(face, 0) * THREE.MathUtils.smoothstep(eyeD, d.eyeR * 1.6, d.eyeR * 4.6);
     L[i] = Math.min(255, v * 255);
   }
   void u;
@@ -172,7 +172,7 @@ function babyGeo(B) {
   const join = (l) => { const o = new Uint32Array(l.reduce((s, a) => s + a.length, 0)); let n = 0; for (const a of l) o.set(a, n), (n += a.length); return o; };
   by.skin = geoOf(B.A.skin, join(all));
   for (const m of B.d.feats) {
-    const g = GROW[m.part] ?? (m.part === 'eyes' ? (B.id === 'raptor' ? 1.1 : 1.3) : 1), p = new Float32Array(m.p.length);
+    const g = GROW[m.part] ?? (m.part === 'eyes' ? 1.05 : 1), p = new Float32Array(m.p.length);
     for (let i = 0; i < p.length; i++) p[i] = m.a[i] + (m.p[i] - m.a[i]) * g;
     (by[m.mat] ||= []).push({...m, p});
   }
@@ -282,7 +282,7 @@ export function buildDino() {
   };
 
   // ---- 換種類 ----
-  const faceOf = (id) => { const d = ready[id]?.d; return d ? new THREE.Vector3(d.eye[0] - d.head * 0.62, d.eye[0] - d.head * 0.02, (KINDS[id].skin.tile / d.head) * 6.2) : new THREE.Vector3(90, 91, 2); }; // 臉從哪裡開始（鱗片變小）
+  const faceOf = (id) => { const d = ready[id]?.d; return d ? new THREE.Vector3(d.eye[0] - d.head * 0.62, d.eye[0] - d.head * 0.02, (KINDS[id].skin.tile / d.head) * 8.8) : new THREE.Vector3(90, 91, 2); }; // 臉從哪裡開始（鱗片變小）
   const look = (id) => {
     const K = KINDS[id].skin;
     return {tile: K.tile, mix: K.fold, bump: K.bump, big: K.big, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid), face: faceOf(id), beak: new THREE.Vector3(...(ready[id]?.d.beak || [90, 0, 0]))};

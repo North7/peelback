@@ -69,7 +69,7 @@ const V = {
     'heart', 'stomach', 'lungs', 'gut', 'brain', 'liver', 'airSacs', 'windpipe', 'gullet'],
   XRAY_K: {head: 1, eyes: 0.6, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, horns: 0.55, frill: 0.8, plates: 0.6, spikes: 0.5, feathers: 0.85, armor: 0.9, club: 0.6, sickle: 0.2, baby: 0,
     backMuscle: 0.93, tailMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93},
-  sun: {pos: [7, 13, -8], ext: 8.5},
+  sun: {pos: [4, 13, -5], ext: 8.5, intensity: 3.1, fill: 0.32, env: 0.47},
   ao: 0.16,
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
@@ -131,7 +131,7 @@ const V = {
     env.set(K.land, zoomOf());
     env.mix(1);
     scene.environment = env.lightMap(ctx.renderer, K.land);
-    const sunDir = new THREE.Vector3(7, 13, -8).normalize();
+    const sunDir = new THREE.Vector3(...V.sun.pos).normalize();
     const frame = () => {
       tall = model.B.d.height;
             const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
@@ -142,6 +142,15 @@ const V = {
     };
     frame();
     setPlace();
+
+    // 橫直切換後依新寬度重新取景。看部位特寫時保留使用者的鏡頭。
+    let narrow = phone();
+    addEventListener('resize', () => {
+      if (narrow === phone()) return;
+      narrow = phone();
+      frame();
+      if (!S.selected && !S.layer && !F.tall && !F.mo) ctx.goHome();
+    }, ctx.sig);
 
     // ---- 換一種 ----
     $('#extraTop').innerHTML = `<div class="vrow kinds"><div class="variant" id="variant" role="group"><span class="seg-ind"></span>${ORDER.map((id) => `<button data-v="${id}"${id === ORDER[0] ? ' class="on"' : ''}><span></span></button>`).join('')}</div></div>`;
@@ -481,7 +490,7 @@ const V = {
       P.wave += 0.028 * s;
       P.ty += 0.09 * Math.sin(T * 0.29) * s;
       P.arm += 0.05 * Math.sin(T * 1.25) * s;
-      P.jaw += 0.018 * (0.5 + 0.5 * Math.sin(T * 1.25)) * s;
+      P.jaw += 0.006 * (0.5 + 0.5 * Math.sin(T * 1.25)) * s;
       // 走路
       const before = F.ph, sp = 0.4 + 0.6 * w;
       if (w > 0.001) {
@@ -598,6 +607,10 @@ const V = {
         // ---- 姿勢 ----
         const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
         if (!F.tall) model.rig.solve(pose(dt, flat));
+        // 短暫換視線，兩次之間凝視同一點。停用動態效果時維持直視。
+        const gaze = model.U.uGaze.value;
+        const glance = Math.tanh(9 * Math.sin(F.t*1.52 + .67*Math.sin(F.t*.84)));
+        gaze.set(.055*glance*wob, .032*Math.tanh(7*Math.sin(F.t*1.14+.8))*wob);
         F.blinkT = (F.blinkT ?? 2) - dt;
         if (F.blinkT < -0.26) F.blinkT = 1.8 + Math.random() * 4;
         model.U.uBlink.value = F.blinkT < 0 && wob ? Math.sin((Math.PI * -F.blinkT) / 0.26) : 0;
@@ -650,7 +663,7 @@ const V = {
         ctx.shadeMat.opacity *= 1 + 1.3 * vis;
         moon.intensity = 4.2 * night;
         setDay(1 - night);
-        rim.intensity = 0.9 * night;
+        rim.intensity = 0.68 + 0.22 * night;
         place.update((1 - clamp01(ex * 6)) * (F.tall ? 0 : 1) * F.ground, F.nest * flat * F.ground, F.wx, ctx.camera.position, ctx.controls.target, wob ? F.t : 0);
         env.update({k: vis, night, t: wob ? F.t : 0, camera: ctx.camera, dolly: F.mo ? model.root.scale.x : 1, sun: sunDir, walk: F.wx});
         prints.update(F.wx, dt, env.u.uK.value * F.ground * 0.62, printC.set(PRINT[K.land]).lerp(printN, night));
