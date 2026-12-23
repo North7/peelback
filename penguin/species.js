@@ -43,11 +43,11 @@ export const FILES = {
 // head 頭的大小；foot 腳的大小；deep／wide 身體前後、左右的厚度，由下到上四個高度（腳邊、肚子、胸口、脖子）；
 // wingL／wingW 翅膀的長、寬；tailL 尾巴多長、tailUp 尾巴往上翹幾度；lean 上半身往前多少（公尺）
 export const SHAPE = {
-  king: {head: 1.0, foot: 1.0, deep: [0.95, 0.88, 0.88, 0.92], wide: [0.94, 0.84, 0.85, 0.92], wingL: 1.04, wingW: 1.0, tailL: 1.15, tailUp: 3, lean: 0},
-  gentoo: {head: 1.12, foot: 1.22, deep: [1.05, 1.06, 1.04, 1.12], wide: [1.02, 1.06, 1.04, 1.1], wingL: 1.08, wingW: 1.12, tailL: 1.75, tailUp: 15, lean: 0.004},
-  adelie: {head: 1.2, foot: 1.2, deep: [1.08, 1.12, 1.1, 1.18], wide: [1.06, 1.12, 1.1, 1.18], wingL: 1.08, wingW: 1.16, tailL: 1.7, tailUp: 14, lean: 0.006},
-  african: {head: 1.28, foot: 1.3, deep: [1.06, 1.05, 1.08, 1.2], wide: [1.04, 1.06, 1.08, 1.2], wingL: 1.12, wingW: 1.15, tailL: 0.95, tailUp: 5, lean: 0.01},
-  little: {head: 1.5, foot: 1.35, deep: [1.14, 1.22, 1.24, 1.34], wide: [1.12, 1.2, 1.22, 1.34], wingL: 1.05, wingW: 1.2, tailL: 0.7, tailUp: 5, lean: 0.018},
+  king: {head: 1.0, foot: 1.0, deep: [0.96, 0.976, 0.937, 0.90], wide: [0.97, 0.946, 0.91, 0.90], wingL: 1.04, wingW: 1.0, tailL: 1.15, tailUp: 3, lean: 0},
+  gentoo: {head: 1.16, foot: 1.15, deep: [1.05, 1.06, 1.04, 1.12], wide: [1.02, 1.06, 1.04, 1.1], wingL: 1.08, wingW: 1.12, tailL: 1.75, tailUp: 15, lean: 0.034},
+  adelie: {head: 1.2, foot: 1.15, deep: [1.08, 1.12, 1.1, 1.18], wide: [1.06, 1.12, 1.1, 1.18], wingL: 1.08, wingW: 1.16, tailL: 1.7, tailUp: 14, lean: 0.024},
+  african: {head: 1.28, foot: 1.21, deep: [1.06, 1.05, 1.08, 1.2], wide: [1.04, 1.06, 1.08, 1.2], wingL: 1.12, wingW: 1.15, tailL: 0.95, tailUp: 5, lean: 0.032},
+  little: {head: 1.54, foot: 1.35, deep: [1.18, 1.39, 1.33, 1.28], wide: [1.19, 1.37, 1.28, 1.30], wingL: 1.05, wingW: 1.2, tailL: 0.7, tailUp: 5, lean: 0.075},
 };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

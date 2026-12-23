@@ -8,12 +8,12 @@ const env = (t, d, a = 0.35, b = 0.4) => sm(t / a) * sm((d - t) / b);
 
 // 每一種的走法：cad 一秒走幾個左右循環（越小隻腳步越快）、roll 左右搖幾度、lean 往前傾幾度、yaw 身體扭幾度
 export const GAIT = {
-  emperor: {cad: 0.92, roll: 13, lean: 3, yaw: 10},
-  king: {cad: 1.0, roll: 12, lean: 3, yaw: 10},
-  gentoo: {cad: 1.18, roll: 13, lean: 5, yaw: 11},
-  adelie: {cad: 1.3, roll: 12, lean: 6, yaw: 12},
-  african: {cad: 1.28, roll: 12, lean: 6, yaw: 11},
-  little: {cad: 1.55, roll: 10, lean: 14, yaw: 10},
+  emperor: {spread: 0.095, stroke: 0.9, cad: 0.92, roll: 13, lean: 3, yaw: 10},
+  king: {spread: 0.128, stroke: 0.99, cad: 1.0, roll: 12, lean: 3, yaw: 10},
+  gentoo: {spread: 0.215, stroke: 1.18, cad: 1.18, roll: 13, lean: 5, yaw: 11},
+  adelie: {spread: 0.244, stroke: 1.13, cad: 1.3, roll: 12, lean: 6, yaw: 12},
+  african: {spread: 0.184, stroke: 1.09, cad: 1.28, roll: 12, lean: 6, yaw: 11},
+  little: {spread: 0.19, stroke: 1.29, cad: 1.55, roll: 10, lean: 14, yaw: 10},
 };
 const STANCE = 0.6, STEP = 0.082, LIFT = 0.05; // 腳踩在地上的時間占幾成、踩著時往後推多遠（一半）、抬多高
 /** 走一個循環前進多少（公尺） */
@@ -29,12 +29,11 @@ export function footAt(ph, side, out, inPlace = false) {
     r = 0.22 * (1 - sm(u / 0.16)) - 0.5 * sm((u - 0.74) / 0.26); // 腳跟先著地，最後腳跟離地、用腳尖推
   } else {
     const u = (p - STANCE) / (1 - STANCE);
-    x = STEP * (2 * sm(u) - 1);
-    y = LIFT * Math.sin(Math.PI * u) ** 0.8;
+    x = STEP * (2 * sm(u) - 1) + STRIDE * (1 - STANCE) * (sm(u)-u);
+    y = LIFT * 16 * u*u * (1-u)*(1-u) * (1.20-.4*u);
     r = -0.5 + 0.72 * sm(u / 0.75);
   }
   if (inPlace) (x = 0), (r *= 0.5);
-  y += r < 0 ? 0.088 * Math.sin(-r) : 0.02 * Math.sin(r); // 腳跟抬起來時，腳尖還要留在地上
   out.x = x;
   out.y = y;
   out.r = r;
@@ -44,12 +43,14 @@ export function footAt(ph, side, out, inPlace = false) {
 /** 身體：重心移到踩地的那隻腳上，所以左右搖；另外扭一下、上下起伏 */
 export function bodyAt(ph, G, out) {
   const w = 2 * Math.PI, c = Math.cos(w * (ph - STANCE / 2));
+  const contact = ((ph % .5) + .5) % .5;
+  const weight = sm(contact/.075)*sm((.19-contact)/.115);
   out.roll = G.roll * DEG * (c + 0.10 * Math.cos(3 * w * (ph - STANCE / 2)));
-  out.side = 0.012 * c;
+  out.side = 0.017 * c;
   out.yaw = G.yaw * DEG * Math.cos(w * (ph - 0.06));
-  out.lift = 0.007 * Math.cos(2 * w * (ph - STANCE / 2));
+  out.lift = .009*Math.cos(2*w*(ph-STANCE/2)) - .005*weight;
   out.lean = -G.lean * DEG + 0.025 * Math.cos(2 * w * ph);
-  out.nod = 0.07 * Math.cos(2 * w * (ph - 0.12));
+  out.nod = .045*Math.cos(2*w*(ph-.12)) - .021*weight;
   return out;
 }
 

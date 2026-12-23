@@ -4,6 +4,7 @@ import {PARTS, SPEC, partText} from './data.js';
 import {ORDER, KINDS, FACTS} from './kinds.js';
 import {makePlace, makePrints} from './scene.js';
 import {GAIT, STRIDE, ACTS, ACT_IDS, footAt, bodyAt, zero} from './moves.js';
+import {waterLight, bubbles} from './water.js';
 import {makeEnv} from './env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
 
@@ -81,7 +82,7 @@ export default {
   LABEL_ORDER: ['chick', 'head', 'beak', 'wings', 'belly', 'back', 'feet', 'eyes', 'tail', 'down', 'fat', 'pectoral', 'supra', 'neckMuscle', 'legMuscle', 'backMuscle', 'skull', 'sternum', 'ribs', 'neckBones', 'wingBones', 'legBones',
     'pelvis', 'wishbone', 'shoulder', 'spine', 'tailBone', 'heart', 'stomach', 'lungs', 'gut', 'liver', 'airSacs', 'windpipe', 'gullet', 'kidneys'],
   XRAY_K: {head: 1, beak: 0.85, belly: 1, back: 1, wings: 1, feet: 0.8, tail: 0.6, chick: 0, down: 1, fat: 1, pectoral: 0.9, supra: 0.9, backMuscle: 0.9, neckMuscle: 0.9, legMuscle: 0.9},
-  sun: {pos: [7, 12, -7], ext: 6},
+  sun: {pos: [5, 12, -10], ext: 6, intensity: 2.46, fill: .38, env: .54},
   ao: 0.12,
   groundMarks: '',
   groundFade: ['0.8, 0.8', '3.5, 12.0'],
@@ -121,11 +122,11 @@ export default {
     const dotM = new THREE.MeshBasicMaterial({color: '#dff3fa', transparent: true, opacity: 0.35, depthWrite: false});
     const NB = 150;
     const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), dotM, NB);
-    const dp = Array.from({length: NB}, () => ({x: rnd() * 26 - 13, y: rnd() * 14 - 5, z: rnd() * 18 - 9, r: 0.008 + rnd() * 0.02}));
+    const dp = Array.from({length: NB}, () => ({x: rnd() * 26 - 13, y: rnd() * 14 - 5, z: rnd() * 18 - 9, r: 0.003 + rnd() ** 2 * 0.016}));
     const NP = 46;
-    const bubM = new THREE.MeshStandardMaterial({color: '#eafaff', roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false});
+    const bubM = bubbles();
     const bubs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), bubM, NP);
-    const bp = Array.from({length: NP}, () => ({a: rnd(), y: rnd() - 0.5, z: rnd() - 0.5, r: 0.015 + rnd() * 0.035, s: 0.35 + rnd() * 0.5}));
+    const bp = Array.from({length: NP}, () => ({a: rnd(), y: rnd() - 0.5, z: rnd() - 0.5, r: 0.009 + rnd() ** 2 * 0.037, s: 0.35 + rnd() * 0.5}));
     // 小魚：兩頭尖的身體加一片尾巴
     const fishG = (() => {
       const pos = [], idx = [], R = 7, C = 8;
@@ -151,9 +152,7 @@ export default {
     const NF = 22;
     const fish = new THREE.InstancedMesh(fishG, fishM, NF);
     const fp = Array.from({length: NF}, () => ({x: 4.7 + rnd() * 3.6, y: rnd() * 2.6 - 1.5, z: rnd() * 3.4 - 1.7, p: rnd() * 6, s: 0.55 + rnd() * 0.5}));
-    const surfM = new THREE.MeshBasicMaterial({color: '#e9fbff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false});
-    const surf = new THREE.Mesh(new THREE.CircleGeometry(30, 40), surfM);
-    surf.rotation.x = Math.PI / 2;
+    const surf = waterLight(model.uDive);
     for (const o of [dots, bubs, fish, surf]) {
       o.frustumCulled = false;
       o.userData.noAO = true;
@@ -597,7 +596,7 @@ export default {
           footAt(F.ph, sg, ft, false);
           const inX = ft.x * w, amt = step;
           // 往內踩一點，走起來才會搖
-          fv.set(r.x + inX - 0, r.y + ft.y * amt - P.lift, r.z * (1 - 0.16 * w) - P.side).applyMatrix4(mR);
+          fv.set(r.x + inX, r.y + ft.y * amt + model.footLift(ft.r * amt) - P.lift, r.z * (1 - 0.16 * w) - P.side).applyMatrix4(mR);
           fv.y /= 1 + P.tall;
           (o.x = (fv.x - r.x) * plant), (o.y = (fv.y - r.y) * plant), (o.z = (fv.z - r.z) * plant);
           (o.q ||= new THREE.Quaternion()).copy(qR).multiply(qF.setFromAxisAngle(ZAX, ft.r * amt));
@@ -700,21 +699,22 @@ export default {
         // 拍五下、滑行一下；往下划比往上收用力；翼尖慢半拍，所以會彎；前緣順著划的方向壓下去，才像在推水。
         const beats = (F.flap / (2 * Math.PI)) % 6.5;
         const glide = smooth((beats - 4.6) / 0.5) * (1 - smooth((beats - 6) / 0.5));
-        F.flap += dt * (F.up ? 5.6 : 4.8) * (0.4 + 0.6 * k) * (1 + 0.25 * glide) * wob;
+        F.flap += dt * (F.up ? 5.6 : 4.8) * GAIT[S.variant].stroke * (0.4 + 0.6 * k) * (1 + 0.25 * glide) * wob;
         const amp = wob * (1 - 0.92 * glide);
         const phase = (lag) => F.flap - lag + 0.28 * Math.sin(F.flap - lag);
         const shake = wob * Math.max(0, Math.sin(F.t * 0.45)) ** 14 * (1 - k) * flat;
         const cheer = F.chickT >= 0 && F.chickT < 1.6 && wob ? Math.sin((Math.PI * F.chickT) / 1.6) : 0;
         const w0 = F.wk * (1 - sl) * (1 - k) * flat, wOpen = P.open, sl2 = sl, still0 = k < 0.001 && shake < 0.002 && !cheer && !wOpen && !sl;
-        if (!still0 || !F.wingRest || seeIn !== F.wingIn)
+        if (!still0 || !F.wingRest || seeIn !== F.wingIn || flat !== F.wingFlat)
           model.setWings((s, q, slope, side) => {
-            const lag = 0.75 * s * s;
+            const lag = (.25*s+.61*s*s)*(1.-.24*glide);
             const open = shake * (0.10 + 0.05 * Math.sin(F.t * 8 - s * 1.4)) + cheer * (0.22 + 0.13 * Math.sin(F.chickT * 13 - s * 1.4));
             // 走路時左右兩邊輪流張大：往哪邊斜，那邊的翅膀就伸出去平衡
-            const bal = (P.wag || 0) * side * 0.9;
-            const out = open + wOpen * (wOpen > 0.5 ? 1 - 0.12 * Math.sin(F.t * 19 - s * 1.6) * s : 1) + bal;
+            const bal = (P.wag || 0) * side * (.78+.15*s);
+            const trail = Math.sin(6.283*F.ph-.47*s)*side*w0;
+            const out = GAIT[S.variant].spread*flat*(1-sl2) + open + wOpen * (wOpen > 0.5 ? 1 - 0.12 * Math.sin(F.t * 19 - s * 1.6) * s : 1) + bal;
             q.setFromAxisAngle(XAX, -Math.max(0, out) * (0.6 + 0.4 * s));
-            if (w0 > 0) q.multiply(wq2.setFromAxisAngle(ZAX, -0.22 * w0 * (0.4 + 0.6 * s))); // 微微往後伸
+            if (w0 > 0) q.multiply(wq2.setFromAxisAngle(ZAX, (-.19*w0+.11*trail)*(.45+.55*s))); // 微微往後伸
             if (sl2 > 0.001) {
               // 趴著滑：翅膀張開，一前一後往後撥
               const row = Math.sin(F.slT * 7.5 - s * 0.6);
@@ -729,11 +729,14 @@ export default {
             wq1.setFromAxisAngle(YAX, flapA).multiply(wq2.setFromAxisAngle(XAX, sweep)).multiply(WING_OUT).multiply(wq2.setFromAxisAngle(YAX, twist)).multiply(wq2.setFromAxisAngle(XAX, slope * 0.85));
             q.slerp(wq1, k);
           }, seeIn);
-        F.wingRest = still0;
+        F.wingRest = still0 && !F.mo;
+        F.wingFlat = flat;
         F.wingIn = seeIn;
         // 翅膀往下划，身體就被抬起來一點、往前衝一點
         const push = -Math.cos(phase(0.55)) * amp * k;
-        model.att.position.y += 0.014 * push;
+        model.att.position.y += 0.018 * push;
+        model.att.position.x += .023*Math.sin(phase(.64))*amp*k;
+        model.att.rotation.x += .044*Math.sin(phase(.27))*amp*k;
         model.att.rotation.z += 0.022 * Math.sin(phase(0.3)) * amp * k;
         // 腳往後收
         const tuck = Math.max(k, sl);
@@ -754,7 +757,9 @@ export default {
         model.setBend(F.bend + P.bend, seeIn, P.yaw, P.tilt, P.nod);
         F.blinkT = (F.blinkT ?? 2) - dt;
         if (F.blinkT < -0.24) F.blinkT = 2 + Math.random() * 4;
-        model.uBlink.value = F.blinkT < 0 && wob ? Math.sin((Math.PI * -F.blinkT) / 0.24) : 0;
+        const blink = -F.blinkT;
+        model.uBlink.value = blink > 0 && wob ? smooth(blink/.077)*smooth((.24-blink)/.15) : 0;
+        model.uLook.value.set(.068*Math.tanh(6*Math.sin(F.t*1.47+.7*Math.sin(F.t*1.08))), .045*Math.tanh(8*Math.sin(F.t*.89+1))-Number(chickOn)*.13).multiplyScalar(wob);
         // 裡面的東西：沒有剝開、沒有透視時看不到，不用畫
         if (!seeIn) for (const p of inner) p.obj.visible = false;
         // 寶寶：住巢裡、地洞口的站在大人腳前面的地上，不踩在腳上
@@ -775,18 +780,19 @@ export default {
           chickHold.position.y += (Math.abs(Math.sin(F.t * 2.6)) * 0.004 + Math.abs(Math.sin(F.t * 8)) * 0.018 * hop) * flat;
           // 高興的時候拍拍小翅膀，隔一陣子張嘴叫
           const cry = Math.max(0, Math.sin(F.t * 0.62 + 1)) ** 10;
-          model.chick.pose((0.62 + 0.38 * Math.sin(F.t * 17)) * hop + 0.05 + 0.05 * Math.sin(F.t * 1.9), cry * (0.6 + 0.4 * Math.sin(F.t * 15)));
-        }
+          const close = smooth(1 - Math.abs(F.chickT % 3.8 - 1.9) / .10);
+          model.chick.pose((0.62 + 0.38 * Math.sin(F.t * 17)) * hop + 0.05 + 0.05 * Math.sin(F.t * 1.9), cry * (0.6 + 0.4 * Math.sin(F.t * 15)), close);
+        } else if (chickOn) model.chick.pose(0, 0);
         for (const {im, m, n, layers} of model.furs) {
           layers(im, F.close ? n : Math.ceil(n * 0.55));
-          im.visible = im.material.opacity > 0.97 && !F.mo;
+          im.visible = im.material.opacity > 0.97 && !F.mo && k < .985;
           im.material.map = m.material.map; // 花紋、底色跟底下的皮膚一樣（換種類時會換）
           const a = im.material.userData.base?.color, b = m.material.userData.base?.color;
           if (a && b) a.copy(b);
         }
         // 羽片：零件變淡時縮起來，只留貼圖
         for (const f of model.feathers) {
-          const m = f.im.material, g = smooth((m.opacity - 0.7) / 0.28);
+          const m = f.im.material, g = smooth((m.opacity - 0.7) / 0.28) * (1 - smooth((k - .25) / .70));
           f.grow.value = g;
           f.im.visible = g > 0.03;
         }
@@ -805,6 +811,7 @@ export default {
         ctx.app.classList.toggle('deep', S.tint.k * dk > 0.25); // 深海裡標題改成白字
         S.tint.light = 1 - 0.62 * dk;
         const tk = S.tint.k;
+        model.uDive.value.set(tk, F.t*wob, dk);
         ctx.groundMat.uniforms.uFade.value = tk;
         if (tk > 0.001 || F.wet) ctx.ground.visible = tk < 0.97; // 平常不碰（拍封面時會把地板藏起來）
         F.wet = tk > 0.001;
@@ -827,8 +834,8 @@ export default {
           const v = 2.6 * tk, vy = Math.tan(F.pitch * DEG) * v;
           dotM.opacity = 0.35 * tk;
           dp.forEach((p, i) => {
-            p.x -= v * dt;
-            p.y -= vy * dt;
+            p.x -= v * dt * wob;
+            p.y -= vy * dt * wob;
             if (p.x < -13) p.x += 26;
             if (p.y < -5) p.y += 14;
             if (p.y > 9) p.y -= 14;
@@ -838,7 +845,7 @@ export default {
           // 泡泡：從羽毛冒出來往後、往上飄；上浮時最多
           bubM.opacity = 0.55 * tk * (F.up || !F.swim ? 1 : 0.55 * (1 - 0.7 * dk) + 0.12);
           bp.forEach((p, i) => {
-            p.a = (p.a + dt * p.s) % 1;
+            p.a = (p.a + dt * p.s * wob) % 1;
             bubs.setMatrixAt(i, M.compose(pv.set(0.6 - p.a * 5, 2.3 + p.y * 0.9 + p.a * p.a * 1.8, p.z * 1.2 * (1 + p.a)), q0, sv.setScalar(p.r * (0.4 + p.a) * tk)));
           });
           bubs.instanceMatrix.needsUpdate = true;
@@ -850,9 +857,7 @@ export default {
             fish.setMatrixAt(i, M.compose(pv.set(p.x + Math.sin(F.t * 0.8 + p.p) * 0.5, 2.1 + p.y + Math.sin(F.t * 0.6 + p.p * 2) * 0.35, p.z + Math.cos(F.t * 0.7 + p.p) * 0.4), qv, sv.setScalar(p.s)));
           });
           fish.instanceMatrix.needsUpdate = true;
-          surf.position.y = 4.6 + F.depth * 0.35;
-          surfM.opacity = 0.5 * tk * (1 - smooth(F.depth / 45));
-          surf.visible = surfM.opacity > 0.01;
+          surf.userData.update(ctx.camera,water.c,smooth(S.nightK || 0));
         }
         // ---- 數字 ----
         if (!$('#drive').hidden) {

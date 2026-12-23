@@ -104,6 +104,10 @@ function geoOf(g, flip, B = BIN) {
   else if (B !== BIN) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.nv * 3).fill(1), 3)); // 顏色都在貼圖裡
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   if (g.name === 'head' && g.mat === 'feather') lining(geo);
+  // 保留靜止時的座標，羽絲的方向和細紋不會在轉頭、踏步時游移。
+  if (['feather', 'white_feather', 'black_feather', 'down'].includes(g.mat)) {
+    geo.setAttribute('plumeP', geo.attributes.position.clone());
+  }
   if (g.name === 'eye') {
     // 眼珠：每一點在眼球上的位置（中心 0、邊緣 1，z 正的朝外），虹膜和瞳孔在著色器裡畫
     geo.computeBoundingBox();
@@ -167,11 +171,12 @@ export function buildPenguin() {
     if (mats[name]) return mats[name];
     const d = META.mats[name];
     const m = new THREE.MeshStandardMaterial({color: new THREE.Color().setRGB(...d.col), roughness: d.coat ? Math.max(0.3, d.rough) : d.rough});
-    if (hasCol) (m.vertexColors = true), m.color.set('#ffffff');
-    if (name === 'feather') Object.assign(m, {map: T.feather, normalMap: T.featherN, roughness: 0.72}), m.color.set('#ffffff'), m.normalScale.set(0.9, 0.9);
+    // 皇帝企鵝的喙和爪有空白的黑色頂點色，這幾塊的顏色已經烘在貼圖上。
+    if (hasCol && !['beak', 'beak_plate', 'claw'].includes(name)) (m.vertexColors = true), m.color.set('#ffffff');
+    if (name === 'feather') Object.assign(m, {map: T.feather, normalMap: T.featherN, roughness: 0.72}), m.color.set('#ffffff'), m.normalScale.set(.66, .66);
     if (['foot', 'claw', 'beak', 'beak_plate'].includes(name)) Object.assign(m, {map: T.skin, normalMap: T.skinN}), m.color.set('#ffffff'), (m.onBeforeCompile = (sh) => mixMap(sh, uPrev.skin, true)), (m.customProgramCacheKey = () => 'skinmix');
     if (name === 'white_feather') m.color.set('#fbfaf6'); // 腿和肚子是同一種白
-    if (name === 'foot' || name === 'beak' || name === 'claw') hide(m, name);
+    if (name === 'foot' || name === 'beak' || name === 'beak_plate' || name === 'claw') hide(m, name);
     if (name === 'air') Object.assign(m, {transparent: true, opacity: d.alpha, depthWrite: false});
     if (name === 'eye' || name === 'chick_eye') m.envMapIntensity = 1.6;
     if (name === 'eye') eyeball(m);
@@ -221,21 +226,47 @@ export function buildPenguin() {
     m.customProgramCacheKey = () => 'hide' + name;
   };
   const uBlink = {value: 0}, uIris = {value: new THREE.Color(IRIS.emperor)}, uLid = {value: new THREE.Color('#17181b')};
-  const eyeball = (m) => {
-    m.roughness = 0.04;
+  const uLook = {value: new THREE.Vector2()}, uDive = {value: new THREE.Vector3()};
+  const eyeball = (m, id) => {
+    m.roughness = .15;
+    m.envMapIntensity = .58;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, {uBlink, uIris, uLid});
+      Object.assign(sh.uniforms, {uBlink, uIris, uLid, uLook, uSoft});
+      if (id) { // 比身高時，六隻的虹膜和眼瞼各用自己的顏色
+        sh.uniforms.uIris = {value: new THREE.Color(IRIS[id])};
+        sh.uniforms.uLid = {value: new THREE.Color(LID[id] || LID.all)};
+      }
       sh.vertexShader = 'attribute vec3 eyeP; varying vec3 vEye;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vEye = eyeP;');
-      sh.fragmentShader = 'varying vec3 vEye; uniform float uBlink; uniform vec3 uIris, uLid; float lidK;\n' + sh.fragmentShader.replace('#include <color_fragment>', `{
-          vec3 ax = vec3(0.36, 0.06, 0.931), q = vEye - ax * dot(vEye, ax); // 瞳孔朝外、稍微往前看
-          float r = dot(vEye, ax) > 0.0 ? length(q) : 1.0, a = atan(q.y, q.x), w = fwidth(r) + 0.015;
-          float ray = 0.82 + 0.18 * sin(a * 23.0 + 3.0 * sin(a * 7.0)) * smoothstep(0.3, 0.5, r); // 虹膜一絲一絲的
-          vec3 c = uIris * ray * mix(0.65, 1.15, smoothstep(0.30, 0.62, r));
-          c = mix(vec3(0.004), c, smoothstep(0.34 - w, 0.34 + w, r));
-          c = mix(c, uIris * 0.10, smoothstep(0.66, 0.80, r));
-          lidK = smoothstep(-0.05, 0.05, vEye.y - (1.05 - 2.1 * uBlink)) * step(0.01, uBlink);
-          diffuseColor.rgb = mix(c, uLid, lidK);
-        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.9, lidK);');
+      sh.fragmentShader = `varying vec3 vEye;
+        uniform float uBlink, uSoft; uniform vec3 uIris, uLid; uniform vec2 uLook;
+        float lidK, clearEye;\n` + sh.fragmentShader.replace('#include <color_fragment>', `{
+          vec3 eye=normalize(vEye);
+          vec2 xy=vec2(.932*eye.x-.362*eye.z,eye.y-.045*eye.z);
+          // 眼球是橢球形，虹膜在角膜下維持圓形。眼瞼和眼眶不跟瞳孔一起移動。
+          vec2 uv=(xy-uLook*eye.z)*vec2(1.14,.97);
+          float r=length(uv), a=atan(uv.y,uv.x), aa=clamp(fwidth(r),.007,.13);
+          float ray=sin(19.*a+2.3*sin(7.*a)+7.*r);
+          float streak=sin(83.*a+3.*ray+8.*r)*sin(51.*a+5.*r);
+          float pigment=.68+.32*smoothstep(.32,.62,r)+(.17*ray+.36*streak)*(1.-smoothstep(.01,.064,aa));
+          vec3 iris=uIris*pigment*(1.-.92*smoothstep(.57,.79,r));
+          iris+=uIris*vec3(.42,.27,.13)*(1.-smoothstep(.38,.52,r+.035*ray));
+          vec3 c=mix(vec3(.0012,.0014,.0017),iris,smoothstep(.395-aa,.395+aa,r));
+          float arc=pow(max(0.,1.-xy.x*xy.x*1.18),.64);
+          float up=mix(.72,-.11,uBlink)*arc-xy.y+.12*xy.x;
+          float down=mix(.66,.11,uBlink)*arc+xy.y-.12*xy.x;
+          float gap=min(up,down);
+          lidK=max(smoothstep(.95,1.,uBlink),1.-smoothstep(-.04,.015,gap));
+          clearEye=(1.-lidK)*smoothstep(0.,.12,gap);
+          c*=.32+.68*smoothstep(.0,.49,up);
+          vec3 lid=uLid*(.42+.56*smoothstep(.0,.12,-gap)+.06*sin(gap*65.));
+          diffuseColor.rgb=mix(c,lid,lidK);
+        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(.15,.81,lidK);')
+          .replace('#include <opaque_fragment>', `{
+            vec3 reflected=reflect(-normalize(vViewPosition),normal);
+            float glint=dot(reflected,normalize(vec3(-.46,.56,.67)));
+            outgoingLight+=clearEye*uSoft*(vec3(.023,.036,.053)*smoothstep(.23,.7,reflected.y)+vec3(.85,.93,1.)*(.64*smoothstep(.977,.999,glint)+.065*smoothstep(.82,.999,glint)));
+          }
+          #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => 'eyeball';
   };
@@ -246,9 +277,10 @@ export function buildPenguin() {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uDet = {value: T.feather};
       sh.uniforms.uSoft = uSoft;
+      sh.uniforms.uDive = uDive;
       if (!detail) mixMap(sh, uPrev.feather, false);
-      sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + (moves ? 'attribute vec3 rest; attribute vec3 restN;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ' + (moves ? 'vOP = rest; vON = restN;' : 'vOP = position; vON = normal;'));
-      sh.fragmentShader = `varying vec3 vOP; varying vec3 vON; uniform sampler2D uDet; uniform float uSoft;
+      sh.vertexShader = 'varying vec3 vOP, vON, vWaterP;\n' + (moves ? 'attribute vec3 rest; attribute vec3 restN;\n' : 'attribute vec3 plumeP;\n') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ' + (moves ? 'vOP = rest; vON = restN;' : 'vOP = plumeP; vON = normal;') + ' vWaterP = (modelMatrix * vec4(position,1.)).xyz;');
+      sh.fragmentShader = `varying vec3 vOP, vON, vWaterP; uniform vec3 uDive; uniform sampler2D uDet; uniform float uSoft;
         float fh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
         float fh3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
@@ -265,34 +297,61 @@ export function buildPenguin() {
           ${scaly ? `// 翅膀上的羽毛很小、像魚鱗一排一排，尖端淺一點
           vec2 g = vOP.xy * vec2(300.0, 210.0) + 1.1 * vec2(fn(vOP.xy * 90.0), fn(vOP.xy * 90.0 + 31.0)); g.x += 0.5 * mod(floor(g.y), 2.0);
           vec2 gf = fract(g) - 0.5; float gpx = max(fwidth(g.x), fwidth(g.y));
-          float tipK = smoothstep(0.42, 0.10, length(gf * vec2(1.0, 1.15) + vec2(0.0, 0.16))) * (0.6 + 0.8 * fh(floor(g)));
+          float tipK = (1.-smoothstep(0.10, 0.42, length(gf * vec2(1.0, 1.15) + vec2(0.0, 0.16)))) * (0.6 + 0.8 * fh(floor(g)));
           diffuseColor.rgb += mix(vec3(-0.02), vec3(0.026, 0.030, 0.036), isDark) * mix(tipK, 0.3, smoothstep(0.3, 0.9, gpx));` : ''}
         }` : '') + `
         float darkK = 1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)));
         // 真的黑羽毛不是全黑：帶一點灰，一絲一絲深淺不同
         // 紋路順著毛長：身上往下、頭上從嘴巴往後（不能用繞一圈的角度算，頭頂會變成一個圓心、往外發散）
-        float hd = smoothstep(0.80, 0.93, vOP.y);
-        float strand = mix(fn3(vOP * vec3(700.0, 60.0, 700.0)), fn3(vOP * vec3(75.0, 800.0, 800.0)), hd);
+        float hd = smoothstep(0.79, 0.91, vOP.y);
+        float wet=uDive.x;
+        float fibrePx=max(length(dFdx(vOP)),length(dFdy(vOP)));
+        vec3 plume=vOP;
+        float eddy=fn3(plume*vec3(54.,31.,54.))-.5;
+        plume+=.004*eddy*vec3(.7,1.,.8);
+        float strand = mix(fn3(plume * vec3(805.,76.,805.)), fn3(plume * vec3(89.,875.,875.)), hd);
         strand = mix(strand, 0.5, smoothstep(0.4, 1.1, max(length(dFdx(vOP)), length(dFdy(vOP))) * 700.0));
-        diffuseColor.rgb += vec3(0.0095, 0.0100, 0.0112) * darkK * (0.35 + 1.3 * strand);
+        diffuseColor.rgb += vec3(.0035,.0043,.0060) * darkK * (0.35 + 1.3 * strand);
         {
           // 羽毛一撮一撮、順著往下長：深淺有一點不一樣，不是整片同一個顏色
           float tuft = mix(0.6 * fn3(vOP * vec3(95.0, 9.0, 95.0) + 40.0) + 0.4 * fn3(vOP * vec3(240.0, 24.0, 240.0) + 90.0), 0.4 * fn3(vOP * vec3(22.0, 60.0, 60.0) + 40.0) + 0.6 * fn3(vOP * vec3(50.0, 210.0, 210.0) + 90.0), hd) - 0.5;
-          diffuseColor.rgb *= 1.0 + tuft * mix(0.13, 0.5, darkK);
+          // 胸前的羽束相疊，羽尖的投影在暗處更清楚。細節縮小時淡出。
+          float fine=1.-smoothstep(.00075,.0024,fibrePx);
+          float bunch=fn3(plume*vec3(167.,48.,167.)+4.*eddy)-.5;
+          float edge=smoothstep(.27,.47,bunch)*(1.-smoothstep(.002,.006,fibrePx));
+          float lightness=.94+.24*tuft+.14*bunch-.10*edge+.30*(strand-.5)*fine;
+          diffuseColor.rgb*=mix(lightness,1.+.68*tuft+.31*bunch+.69*(strand-.5)*fine,darkK);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.62,.81,.92),wet);
+          diffuseColor.rgb*=1.-wet*(.18+.21*darkK);
+          diffuseColor.rgb*=1.-.18*exp(-pow(abs(vOP.y-.16)*14.,2.0))*smoothstep(.06,.20,abs(vOP.z));
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.89, 0.82), (1.0 - darkK) * (1.0 - smoothstep(0.02, 0.24, vOP.y)) * (0.5 + tuft)); // 靠近腳的白毛會沾到一點髒
         }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor=mix(.91-.14*darkK,.435+.085*strand,wet);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          // 潛水時羽枝貼緊，保留羽流方向、壓低細碎反光。
+          normal=normalize(mix(normal,nonPerturbedNormal,wet*.57));`)
         .replace('#include <opaque_fragment>', `{
           // 深色的羽毛整齊貼著，迎光那邊有一大片柔柔的光澤（照身體的方向算，不看羽絲，才不會閃）
           #if NUM_DIR_LIGHTS > 0
           vec3 nB = normalize(vNormal), lB = directionalLights[0].direction, hB = normalize(lB + normalize(vViewPosition));
-          outgoingLight += directionalLights[0].color * vec3(0.80, 0.92, 1.10) * 0.020 * darkK * (0.25 + 1.1 * strand) * pow(max(dot(nB, hB), 0.0), 4.0) * smoothstep(-0.1, 0.4, dot(nB, lB));
+          outgoingLight += directionalLights[0].color * vec3(0.80, 0.92, 1.10) * 0.014 * darkK * (0.25 + 1.1 * strand) * pow(max(dot(nB, hB), 0.0), 4.0) * smoothstep(-0.1, 0.4, dot(nB, lB));
           #endif
           float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
-          outgoingLight = (outgoingLight - totalSpecular * 0.35) * (1.0 + 0.12 * rim) + (diffuseColor.rgb * 0.06 + vec3(0.012, 0.014, 0.018)) * rim * uSoft;
+          outgoingLight = (outgoingLight - totalSpecular * (.36-.34*wet)) * (1.0 + 0.12 * rim) + (diffuseColor.rgb * 0.06 + vec3(0.012, 0.014, 0.018)) * rim * uSoft;
+          if(wet>.001){
+            // 水面投下的光紋經過身體，與羽毛自己的紋理分開。
+            vec2 wave=vWaterP.xz*2.4+vec2(uDive.y*.57,uDive.y*.21)+vWaterP.y*.45;
+            float lens=sin(wave.x+1.4*sin(wave.y*1.32))+sin(wave.y+1.75*cos(wave.x*.8+uDive.y*.19));
+            float band=exp(-5.8*abs(lens));
+            float lit=clamp(normalize(normal * mat3(viewMatrix)).y+.33,0.,1.);
+            outgoingLight*=(1.+wet*uSoft*lit*(.54*band-.075));
+            outgoingLight=mix(outgoingLight,vec3(.028,.19,.25)*uSoft,.095*wet);
+          }
         }
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'soft' + detail + moves + scaly;
+    m.customProgramCacheKey = () => 'soft' + name;
   };
   const all = []; // 換種類時要改形狀的：原來的形狀第一次換的時候記下來
   const bend = {outer: [], inner: []};
@@ -349,7 +408,7 @@ export function buildPenguin() {
         else len[i] = 0.0040 + 0.0035 * (1 - ss01((y - 0.05) / 0.15));
       }
       G.setAttribute('aLen', new THREE.BufferAttribute(len, 1));
-      G.setAttribute('aRest', new THREE.BufferAttribute(p.slice(), 3));
+      G.setAttribute('aRest', G.attributes.plumeP);
       const key = kind + o.mat;
       if (!furM[key]) {
         const c = m.material.clone();
@@ -388,7 +447,7 @@ export function buildPenguin() {
           sh.uniforms.uRim = {value: g.part === 'wings' ? 0 : 1}; // 翅膀邊緣是平滑的，遠看不要一點一點翹出來
           sh.uniforms.uAvg = {value: [0.93, 0.4, 0.85][kind]};
           sh.vertexShader = 'uniform float uGrow; uniform float uFar; uniform float uKeep; uniform float uRim;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, vec3(0.0, 1.0, 0.0), uFar);').replace('#include <begin_vertex>', `#include <begin_vertex>
-            transformed *= uGrow;`)
+            transformed *= uGrow * mix(1., .34, uKeep);`)
             .replace('#include <project_vertex>', `#include <project_vertex>
             {
               // 離得遠：正對鏡頭的羽片收起來（只看貼圖，才不會一粒一粒的）；輪廓那一圈每撮毛都轉過來面對鏡頭，從身體往外翹
@@ -676,6 +735,29 @@ export function buildPenguin() {
   let legK = 0, ankK = 0, legMoved = false, LEG = {top: 0.21, low: 0.03, s: 1};
   /** 腳踝在哪裡（站好的時候） */
   const footRest = (f) => (f.rest ||= f.g.position.clone());
+  // 腳掌長度、腳踝位置因種類而異。把腳趾與爪尖旋轉後的最低點存成表，避免每一幀重算。
+  const soles = new Map();
+  const footLift = (angle) => {
+    if (!angle || morph) return 0;
+    let table = soles.get(species);
+    if (!table) {
+      const pivot = footRest(pivots.feet[0]);
+      table = new Float32Array(41);
+      for (let i = 0; i < table.length; i++) {
+        const a = (i - 28) / 55, sn = Math.sin(a), cs = Math.cos(a);
+        let low = Infinity;
+        for (const m of parts.feet.meshes) {
+          const pos = m.geometry.attributes.position.array;
+          for (let j = 0; j < pos.length; j += 3)
+            low = Math.min(low, (pos[j] - pivot.x) * sn + (pos[j + 1] - pivot.y) * cs);
+        }
+        table[i] = low;
+      }
+      soles.set(species, table);
+    }
+    const u = THREE.MathUtils.clamp(angle * 55 + 28, 0, 40), i = Math.min(39, Math.floor(u));
+    return table[28] - THREE.MathUtils.lerp(table[i], table[i + 1], u - i);
+  };
   /** k：游泳時收幾成；off：[{side, x, y, z}] 走路時每隻腳離開原位多少，褲管下面跟著拉過去 */
   const setLegs = (k, off = null) => {
     if (k < 0.002) k = 0;
@@ -1074,6 +1156,11 @@ export function buildPenguin() {
         }
       }
       if (m !== mats[o.mat]) (m.onBeforeCompile = mats[o.mat].onBeforeCompile), (m.customProgramCacheKey = mats[o.mat].customProgramCacheKey), own.push(m);
+      if (o.mat === 'eye') {
+        m = m.clone();
+        eyeball(m, id);
+        own.push(m);
+      }
       const me = new THREE.Mesh(G, m);
       me.castShadow = me.receiveShadow = true;
       me.userData.species = id;
@@ -1083,6 +1170,6 @@ export function buildPenguin() {
     g.userData.own = own;
     return g;
   };
-  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, setLegBones, chick, furs, footRest, uBlink, uFar, uSoft, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
+  return {root, att, parts, pieces, feathers, pivots, setBend, setWings, setLegs, setLegBones, chick, furs, footRest, footLift, uBlink, uFar, uSoft, uLook, uDive, setSpecies, morphTo, morphStep, morphEnd, loadSpecies, buildSmall, get species() { return species; }};
 }
 const ss01 = (k) => ((k = Math.min(1, Math.max(0, k))), k * k * (3 - 2 * k));
