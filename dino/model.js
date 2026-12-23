@@ -26,7 +26,7 @@ export const preload = (onp) => get(ORDER[0], onp);
 const SKIN = ['tail', 'back', 'belly', 'head', 'legs', 'arms'];
 // 每一塊：[零件, 材質, 左右分開]。沒有的那幾種就是空的
 const SLOTS = [
-  ...SKIN.map((p) => [p, 'skin']), ['eyes', 'eye'], ['mouth', 'flesh'], ['teeth', 'tooth'], ['legs', 'horn'], ['arms', 'horn'], ['back', 'scute'], ['tail', 'scute'], ['head', 'scute'], ['horns', 'horn'], ['frill', 'plate'], ['frill', 'horn'], ['plates', 'plate'], ['spikes', 'horn'], ['feathers', 'feather'], ['sickle', 'horn'], ['armor', 'scute'], ['armor', 'horn'], ['club', 'scute'],
+  ...SKIN.map((p) => [p, 'skin']), ['eyes', 'eye'], ['eyes', 'scute'], ['mouth', 'flesh'], ['teeth', 'tooth'], ['legs', 'horn'], ['arms', 'horn'], ['back', 'scute'], ['tail', 'scute'], ['head', 'scute'], ['horns', 'horn'], ['frill', 'plate'], ['frill', 'horn'], ['plates', 'plate'], ['spikes', 'horn'], ['feathers', 'feather'], ['sickle', 'horn'], ['armor', 'scute'], ['armor', 'horn'], ['club', 'scute'],
   ...['backMuscle', 'tailMuscle', 'neckMuscle', 'bellyMuscle', 'thighMuscle', 'calfMuscle', 'armMuscle', 'jawMuscle'].map((p) => [p, 'muscle']),
   ...['skull', 'jaw', 'neckBones', 'spine', 'tailBones', 'ribs', 'gastralia', 'shoulder', 'armBones', 'hips', 'legBones'].map((p) => [p, 'bone']),
   ...['brain', 'windpipe', 'gullet', 'lungs', 'airSacs', 'heart', 'liver', 'stomach', 'gut'].map((p) => [p, 'organ']),
@@ -114,7 +114,7 @@ function fluff(d, A) {
   for (let i = 0; i < n; i++) {
     let v = 0;
     for (let k = 0; k < 4; k++) v += by[b[i * 4 + k]] * w[i * 4 + k] / 255;
-    const x = p[i * 3], face = 1 - THREE.MathUtils.smoothstep(x, ex - 0.10, ex + 0.75), eyeD = Math.hypot(x - ex, p[i * 3 + 1] - d.eye[1], Math.abs(p[i * 3 + 2]) - d.eye[2]);
+    const x = p[i * 3], face = 1 - THREE.MathUtils.smoothstep(x, ex - d.head * 0.05, ex + d.head * 0.42), eyeD = Math.hypot(x - ex, p[i * 3 + 1] - d.eye[1], Math.abs(p[i * 3 + 2]) - d.eye[2]);
     v *= Math.max(face, 0) * THREE.MathUtils.smoothstep(eyeD, d.eyeR * 1.3, d.eyeR * 3.0);
     L[i] = Math.min(255, v * 255);
   }
@@ -172,7 +172,7 @@ function babyGeo(B) {
   const join = (l) => { const o = new Uint32Array(l.reduce((s, a) => s + a.length, 0)); let n = 0; for (const a of l) o.set(a, n), (n += a.length); return o; };
   by.skin = geoOf(B.A.skin, join(all));
   for (const m of B.d.feats) {
-    const g = GROW[m.part] ?? (m.part === 'eyes' ? 1.38 : 1), p = new Float32Array(m.p.length);
+    const g = GROW[m.part] ?? (m.part === 'eyes' ? (B.id === 'raptor' ? 1.1 : 1.3) : 1), p = new Float32Array(m.p.length);
     for (let i = 0; i < p.length; i++) p[i] = m.a[i] + (m.p[i] - m.a[i]) * g;
     (by[m.mat] ||= []).push({...m, p});
   }
@@ -195,6 +195,11 @@ function babyRig(B) {
   S[34] = S[35] = 1;
   S[0] = S[1] = S[2] = 0.94;
   r.set(B.J, B.d.free);
+  if (!B.d.free) { // 前腿剛好從肩膀搆到地
+    const k = Math.max(S[26], r.pos[26].y / r.J[26].y);
+    for (let i = 26; i < 34; i++) S[i] = k;
+    r.set(B.J, B.d.free);
+  }
   return r;
 }
 
@@ -219,6 +224,7 @@ export function buildDino() {
     const s = {key, id, mt, meshes: sides.map((sd, i) => {
       const m = skinned(cur.geo[key]?.[i] || EMPTY(), mat[mt], rig);
       m.userData.part = id;
+      m.userData.frontAO = mt === 'skin';
       piece(id, sd).obj.add(m);
       part(id).meshes.push(m);
       return m;
@@ -255,6 +261,7 @@ export function buildDino() {
     const m = skinned(EMPTY(), k === 'fuzz' ? fuzz(NF) : mat[k], baby.rig);
     m.userData.part = 'baby';
     m.userData.slot = k;
+    m.userData.frontAO = k === 'skin';
     if (k === 'fuzz') (m.raycast = () => {}), (m.userData.noAO = true), Object.defineProperty(m, 'castShadow', {get: () => false, set() {}});
     baby.body.add(m);
     parts.baby.meshes.push(m);
@@ -275,13 +282,14 @@ export function buildDino() {
   };
 
   // ---- 換種類 ----
+  const faceOf = (id) => { const d = ready[id]?.d; return d ? new THREE.Vector3(d.eye[0] - d.head * 0.62, d.eye[0] - d.head * 0.02, (KINDS[id].skin.tile / d.head) * 6.2) : new THREE.Vector3(90, 91, 2); }; // 臉從哪裡開始（鱗片變小）
   const look = (id) => {
     const K = KINDS[id].skin;
-    return {tile: K.tile, mix: K.fold, bump: K.bump, big: K.big, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid)};
+    return {tile: K.tile, mix: K.fold, bump: K.bump, big: K.big, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid), face: faceOf(id), beak: new THREE.Vector3(...(ready[id]?.d.beak || [90, 0, 0]))};
   };
   const setLook = (a, b, e) => {
     U.uTile.value = THREE.MathUtils.lerp(a.tile, b.tile, e); U.uMix.value = THREE.MathUtils.lerp(a.mix, b.mix, e); U.uBump.value = THREE.MathUtils.lerp(a.bump, b.bump, e); U.uBig.value = THREE.MathUtils.lerp(a.big, b.big, e);
-    U.uIris.value.lerpColors(a.iris, b.iris, e); U.uLid.value.lerpColors(a.lid, b.lid, e);
+    U.uIris.value.lerpColors(a.iris, b.iris, e); U.uLid.value.lerpColors(a.lid, b.lid, e); U.uFace.value.lerpVectors(a.face, b.face, e); U.uBeak.value.lerpVectors(a.beak, b.beak, e);
   };
   setLook(look(cur.id), look(cur.id), 1);
   const recentre = () => { for (const p of pieces) if (p.off && p.id !== 'baby') { const b = new THREE.Box3(); for (const c of p.obj.children) if (c.geometry.boundingBox && !c.geometry.boundingBox.isEmpty()) b.union(c.geometry.boundingBox); b.isEmpty() ? p.off.set(0, 0, 0) : b.getCenter(p.off); } };
@@ -351,7 +359,7 @@ export function buildDino() {
     // 每一種的鱗片大小不同：材質各自一份數值
     const mats = (mt) => (own[mt] ||= (() => {
       const src = mat[mt], c = src.clone();
-      c.onBeforeCompile = (sh, x) => { src.onBeforeCompile(sh, x); for (const [k, val] of [['uTile', K.tile], ['uMix', K.mix], ['uBump', K.bump], ['uBig', K.big], ['uIris', K.iris], ['uLid', K.lid]]) if (sh.uniforms[k]) sh.uniforms[k] = {value: val}; };
+      c.onBeforeCompile = (sh, x) => { src.onBeforeCompile(sh, x); for (const [k, val] of [['uTile', K.tile], ['uMix', K.mix], ['uBump', K.bump], ['uBig', K.big], ['uIris', K.iris], ['uLid', K.lid], ['uFace', K.face], ['uBeak', K.beak]]) if (sh.uniforms[k]) sh.uniforms[k] = {value: val}; };
       c.customProgramCacheKey = src.customProgramCacheKey;
       return c;
     })());

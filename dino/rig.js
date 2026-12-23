@@ -96,7 +96,8 @@ export class Rig {
       e.copy(A).sub(pos[h]);
       let L = e.length();
       const max = (l1 + l2) * 0.997;
-      if (L > max) { A.copy(pos[h]).addScaledVector(e, max / L); e.multiplyScalar(max / L); L = max; }
+      if (L > max) { B.addScaledVector(e, max / L - 1); A.copy(pos[h]).addScaledVector(e, max / L); // 搆不到地：整隻腳一起收，腳趾不要留在原地
+        e.multiplyScalar(max / L); L = max; }
       const u0 = d.copy(c).normalize(); // 原本從屁股到腳踝的方向
       const pole = c.copy(a).addScaledVector(u0, -a.dot(u0)).normalize();
       q2.setFromUnitVectors(u0, e.normalize());

@@ -10,12 +10,12 @@ export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * 
 
 // 頭骨的洞：[x, y, 半寬, 半高, 斜幾度]，單位是「頭長」，從眼睛算起（x 往前、y 往上）
 const HOLES = {
-  trex: {eye: [.0, -.05, .040, .092, 12], list: [[.155, -.055, .070, .058, -8], [.30, -.005, .034, .016, -20], [-.115, -.085, .036, .078, 14], [.262, -.04, .018, .022, 0]], jaw: [[.10, .5, .055, .022, -14]]},
-  trike: {eye: [.0, .0, .034, .038, 0], list: [[.335, -.10, .055, .062, -20], [-.10, -.13, .022, .03, 20]], jaw: []},
-  stego: {eye: [.0, -.02, .085, .062, 0], list: [[.335, -.06, .045, .026, -22], [-.12, -.03, .032, .06, 10], [.16, -.05, .03, .018, -10]], jaw: [[.12, .5, .05, .02, -10]]},
-  brachio: {eye: [-.02, .0, .085, .092, 10], list: [[.19, .03, .085, .10, -30], [.10, -.11, .045, .055, -25], [-.16, -.11, .03, .085, 24]], jaw: []},
-  raptor: {eye: [.0, -.012, .062, .062, 0], list: [[.20, -.045, .078, .038, -10], [.42, -.10, .036, .017, -14], [-.105, -.07, .034, .062, 12], [.10, -.05, .012, .034, 0]], jaw: [[.10, .5, .055, .016, -9]]},
-  ankylo: {eye: [.0, -.01, .040, .036, 0], list: [[.35, -.20, .040, .030, -30]], jaw: []},
+  trex: {eye: [.0, -.035, .046, .100, -10], list: [[.20, -.12, .095, .078, 16], [.36, -.17, .030, .022, 20], [-.135, -.12, .046, .100, -10], [.565, -.13, .060, .032, 14]], jaw: [[.10, .5, .060, .026, 0]]},
+  trike: {eye: [.0, .0, .040, .046, 0], list: [[.36, -.13, .105, .095, 0], [-.13, -.22, .030, .040, 10]], jaw: []},
+  stego: {eye: [.0, .0, .090, .068, 0], list: [[.50, -.06, .075, .038, 8], [-.19, .0, .050, .085, -10]], jaw: [[.12, .5, .055, .026, 0]]},
+  brachio: {eye: [.0, -.01, .078, .100, -8], list: [[.215, .03, .085, .120, 14], [.18, -.135, .060, .055, 20], [-.13, -.05, .036, .120, -12]], jaw: []},
+  raptor: {eye: [.0, .0, .090, .085, 0], list: [[.205, -.065, .075, .062, 8], [.33, -.10, .028, .020, 0], [-.165, -.03, .048, .090, -8], [.62, -.075, .050, .026, 10]], jaw: [[.12, .5, .060, .022, 0]]},
+  ankylo: {eye: [.0, .0, .052, .046, 0], list: [[.50, -.05, .046, .040, 0]], jaw: []},
 };
 const COUNT = {trex: [10, 13, 5, 42], trike: [9, 12, 8, 42], stego: [10, 16, 4, 44], brachio: [13, 12, 5, 48], raptor: [9, 13, 5, 28], ankylo: [8, 11, 7, 26]};
 
@@ -29,14 +29,14 @@ export function inside(id, K, R) {
 
   const tuck = (p, d) => { const q = F.project(p, e, -d, 5, LEN.u * .25); return F.eval(...q) > -d * .3 || len3(sub(q, p)) > LEN.u * .25 ? p : q; };
   // ---- 頭骨、下巴 ----
-  const Hs = HOLES[id], T = K.skin * .75, eye = K.eye, occ = body.at(body.f(K.headAt))[0], cut = body.f(K.headAt - .25);
+  const Hs = HOLES[id], T = K.skin * .75, eye = K.eye, occ = body.at(body.f(K.headAt + .6))[0], cut = body.f(K.headAt + .45); // 頭骨從頭的第一節開始，不要把脖子那截也算進去
   const headF = new Field([{tube: body, k: 0, lo: cut}], K.bumps.filter((b) => b[0] > occ - HL * .1).map((b) => [b[0], b[1], b[2] * .9, b[3], b[4], b[5], b[6] * .8]));
-  const hole = (h, x, y, ox = eye[0], oy = eye[1]) => { const a = (h[4] * Math.PI) / 180, dx = x - ox - h[0] * HL, dy = y - oy - h[1] * HL, u = (dx * Math.cos(a) + dy * Math.sin(a)) / (h[2] * HL), v = (-dx * Math.sin(a) + dy * Math.cos(a)) / (h[3] * HL); return (Math.hypot(u, v) - 1) * Math.min(h[2], h[3]) * HL; };
+  const pit = (K.pitch * Math.PI) / 180, cp = Math.cos(pit), sp = Math.sin(pit), hole = (h, x, y, ox = eye[0], oy = eye[1]) => { const a = (h[4] * Math.PI) / 180, X = x - ox, Y = y - oy, dx = X * cp - Y * sp - h[0] * HL, dy = X * sp + Y * cp - h[1] * HL, u = (dx * Math.cos(a) + dy * Math.sin(a)) / (h[2] * HL), v = (-dx * Math.sin(a) + dy * Math.cos(a)) / (h[3] * HL); return (Math.hypot(u, v) - 1) * Math.min(h[2], h[3]) * HL; };
   const th = HL * .032, h = HL / 84, smax = (a, b, k) => -smin(-a, -b, k);
   const headBox = (t, lo) => { const b = [1e9, 1e9, -1e9, -1e9, 0]; for (let f = lo; f <= t.M; f += 4) { const r = t.at(f), q = Math.max(r[12], r[13]) * 1.25; b[0] = Math.min(b[0], r[0] - q * .2); b[1] = Math.min(b[1], r[1] - q); b[2] = Math.max(b[2], r[0] + q * .3); b[3] = Math.max(b[3], r[1] + q); b[4] = Math.max(b[4], r[14] * 1.3); } return [[b[0], b[1], -b[4]], [b[2], b[3], b[4]]]; };
   {
     const skull = nets((x, y, z) => {
-      const o = Math.max(headF.eval(x, y, z) + T, occ - HL * .02 - x), az = Math.abs(z);
+      const o = smax(headF.eval(x, y, z) + T, occ - HL * .02 - x, HL * .05), az = Math.abs(z);
       let v = Math.max(o, -(o + th));
       v = Math.min(v, Math.max(o, Math.abs(z) - HL * .012)); // 中間的隔板
       const hs = [Hs.eye, ...Hs.list];
@@ -87,7 +87,7 @@ export function inside(id, K, R) {
     put(part, 'bone', bone(m).skin(() => w));
   };
   const arc = (f) => body.at(f)[17], fAt = (s) => { let a = 0, b = body.M; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; arc(m) < s ? (a = m) : (b = m); } return a; };
-  const sH0 = arc(body.f(K.hip - .55)), sH1 = arc(body.f(K.hip + .62)), sN = arc(body.f(K.neck)), sHd = arc(body.f(K.headAt)), hipR = body.at(body.f(K.hip));
+  const sH0 = arc(body.f(K.hip - .55)), sH1 = arc(body.f(K.hip + .62)), sN = arc(body.f(K.neck)), sHd = arc(body.f(K.headAt + .62)), hipR = body.at(body.f(K.hip));
   const run = (part, a, b, n, type, tk0, tk1, pw = 1) => { const cs = []; for (let i = 0; i < n; i++) cs.push(mix(a, b, ((i + .5) / n) ** pw)); cs.forEach((s, i) => { const L = Math.abs((i ? s - cs[i - 1] : cs[1] - s)); vert(part, fAt(s), L, typeof type === 'function' ? type(i / n) : type, mix(tk0, tk1, i / n)); }); };
   run('neckBones', sN, sHd - (sHd - sN) * .01, N[0], 'neck', id === 'trike' ? .9 : .62, id === 'brachio' ? .36 : .62);
   run('spine', sH0, sH1, N[2], 'back', .62, .62);

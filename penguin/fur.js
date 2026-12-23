@@ -38,6 +38,7 @@ export function furry(m, {n, dens, lay = 0.5, long = 1, root = 0.56, tip = 1.06,
         float mean = 1.0 - smoothstep(0.25, 0.95, vT * (1.25 - 0.45 * tuft)); // 離得遠看不到一根一根：用平均的疏密
         float far = smoothstep(0.55, 1.5, max(length(dFdx(q)), length(dFdy(q))));
         float a = mix(hair, mean, far);
+        ${back ? 'float few = smoothstep(0.0, 0.055, vFL); a *= mix(step(rn.x, few), few, far); // 毛短的地方也變稀，邊界才不會是一條線' : ''}
         if (a < 0.06) discard;
         diffuseColor.a = a;
         diffuseColor.rgb *= mix(${f(root)}, ${f(tip)}, vT) * (0.90 + 0.20 * big) * mix(0.92 + 0.16 * rn.z, 1.0, far);

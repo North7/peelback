@@ -134,11 +134,11 @@ const V = {
     const sunDir = new THREE.Vector3(7, 13, -8).normalize();
     const frame = () => {
       tall = model.B.d.height;
-      Object.assign(V.cam, {r: [Math.max(1.85, tall * 0.5 + (tall > 5 ? 0.75 : 0.62)), 1.6], rh: [phone() ? 3.75 : 4.9, 2.0]});
-      const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
+            const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
       let lo = 1e9, hi = -1e9;
       for (let i = 0; i < p.length; i += 12) (lo = Math.min(lo, p[i])), (hi = Math.max(hi, p[i]));
       midX = (lo + hi) / 2 + (phone() ? 0.35 : 0.15);
+      Object.assign(V.cam, {r: [Math.max(1.85, tall * 0.5 + (tall > 5 ? 0.75 : 0.62)), 1.6], rh: [phone() ? Math.max(3.75, (hi - lo) * 0.44) : 4.9, 2.0]}); // 手機窄，身體長的要站遠一點，鼻子和尾巴才不會碰到邊
     };
     frame();
     setPlace();

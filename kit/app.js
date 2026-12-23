@@ -330,6 +330,9 @@ ${
   const gtao = new GTAOPass(scene, camera, 4, 4);
   gtao.output = GTAOPass.OUTPUT.Default;
   gtao.normalMaterial.side = THREE.DoubleSide; // 雙面的零件（座椅、置物槽）背面朝鏡頭時也要算進去，不然底下的東西會透出陰影
+  // 整張包起來的皮（恐龍）：摺在裡面、背對鏡頭的面平常不畫，這一道也不要畫，不然嘴角會有黑色碎斑
+  gtao.normalMaterial.defines = {...gtao.normalMaterial.defines, DOUBLE_SIDED: ''}; // 著色器固定用雙面的算法：只切換要不要畫背面，不然薄片（三角龍的頭盾）會整塊變黑
+  gtao.normalMaterial.onBeforeRender = (r, sc, c, g, o) => { gtao.normalMaterial.side = o.userData.frontAO ? THREE.FrontSide : THREE.DoubleSide; };
   gtao.blendIntensity = 0; // 一開始關著：量出這台裝置夠快才慢慢淡入（見每格最後）
   gtao.enabled = false;
   gtao.updateGtaoMaterial({radius: V.ao ?? 0.3, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false});

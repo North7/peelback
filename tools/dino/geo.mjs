@@ -62,11 +62,11 @@ export class Tube {
   }
   /** 第 k 節（可以有小數）在哪一個取樣點 */
   f(k) { return (k / (this.st.length - 1)) * this.M; }
-  closest(x, y, z) {
-    const D = this.D, M = this.M;
-    let best = 1e18, bi = 0;
-    for (let i = 0; i <= M; i += 5) { const o = i * 18, d = (x - D[o]) ** 2 + (y - D[o + 1]) ** 2 + (z - D[o + 2]) ** 2; if (d < best) (best = d), (bi = i); }
-    const a = Math.max(0, bi - 5), b = Math.min(M, bi + 5);
+  closest(x, y, z, lo = 0, hi = this.M) {
+    const D = this.D, M = this.M, i0 = Math.max(0, Math.floor(lo)), i1 = Math.min(M, Math.ceil(hi));
+    let best = 1e18, bi = i0;
+    for (let i = i0; i <= i1; i += 5) { const o = i * 18, d = (x - D[o]) ** 2 + (y - D[o + 1]) ** 2 + (z - D[o + 2]) ** 2; if (d < best) (best = d), (bi = i); }
+    const a = Math.max(i0, bi - 5), b = Math.min(i1, bi + 5);
     for (let i = a; i <= b; i++) { const o = i * 18, d = (x - D[o]) ** 2 + (y - D[o + 1]) ** 2 + (z - D[o + 2]) ** 2; if (d < best) (best = d), (bi = i); }
     const o = bi * 18, q = (x - D[o]) * D[o + 3] + (y - D[o + 1]) * D[o + 4] + (z - D[o + 2]) * D[o + 5];
     const j = q > 0 ? Math.min(M, bi + 1) : Math.max(0, bi - 1), l = Math.abs(D[j * 18 + 17] - D[o + 17]);
@@ -76,7 +76,7 @@ export class Tube {
   far(x, y, z) { const b = this.bb; return Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5])); }
   /** 離表面多遠（裡面是負的）。結果的位置記在 this.lf（取樣點）、this.la（左右）、this.lb（上下）、this.rho */
   dist(x, y, z, lo = 0, hi = this.M) {
-    const f = clamp(this.closest(x, y, z), lo, hi), r = this.at(f, this.r);
+    const f = clamp(this.closest(x, y, z, lo, hi), lo, hi), r = this.at(f, this.r);
     const dx = x - r[0], dy = y - r[1], dz = z - r[2];
     const b = dx * r[6] + dy * r[7] + dz * r[8], a = Math.abs(dx * r[9] + dy * r[10] + dz * r[11]), e = dx * r[3] + dy * r[4] + dz * r[5];
     const h = Math.max(1e-5, b > 0 ? r[12] : r[13]), w = Math.max(1e-5, r[14]), n = b > 0 ? r[15] : r[16], A = a / w, V = Math.abs(b) / h;
@@ -107,7 +107,7 @@ export class Field {
     z = Math.abs(z);
     let v = 1e9;
     for (let i = 0; i < this.parts.length; i++) {
-      if (i === skip) continue;
+      if (i === skip || (skip >= 0 && this.parts[i].tube === this.parts[skip].tube)) continue; // 身體分成脖子和頭兩段，要一起跳過
       const p = this.parts[i], k = typeof p.k === 'function' ? p.k(x, y, z) : p.k || 0;
       if (v < 1e8 && p.tube.far(x, y, z) > v + k) continue;
       const q = p.tube.dist(x, y, z, p.lo, p.hi);

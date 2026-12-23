@@ -15,7 +15,7 @@ const mirror = (b) => (b >= 18 && b <= 21) || (b >= 26 && b <= 29) ? b + 4 : b =
 const NV = 112, HR = [96, 84, 48, 116]; // 一圈幾格；尾巴、身體、脖子、頭各幾圈
 
 function build(id) {
-  const t0 = Date.now(), K = structuredClone(KINDS[id]), P = PAINT[id];
+  const t0 = Date.now(), {at: hAt, uv: hUV, um: hUM, ...K0} = KINDS[id], K = Object.assign(structuredClone(K0), {at: hAt, uv: hUV, um: hUM}), P = PAINT[id];
   { const a = ((K.shut || 0) * Math.PI) / 180, [hx, hy] = K.hinge; K.jaw.forEach((q) => { const t = ss(0, 2.2, K.jaw.indexOf(q)), x = q[0] - hx, y = q[1] - hy, c = Math.cos(a * t), s = Math.sin(a * t); q[0] = hx + x * c - y * s; q[1] = hy + x * s + y * c; }); } // 嘴巴平常是閉著的
   // 嘴尖收成圓的
   const round = (st) => { const e = st[st.length - 1], p = st[st.length - 2], l = Math.hypot(e[0] - p[0], e[1] - p[1]) || 1, d = [(e[0] - p[0]) / l, (e[1] - p[1]) / l], r = Math.min(e[2], e[3], e[4]); st.push([e[0] + d[0] * r * .55, e[1] + d[1] * r * .55, e[2] * .72, e[3] * .72, e[4] * .74], [e[0] + d[0] * r * .9, e[1] + d[1] * r * .9, e[2] * .30, e[3] * .30, e[4] * .32]); };
@@ -51,7 +51,7 @@ function build(id) {
       const drop = foot ? 0 : -.35, at = (s, r) => [o[0] + d[0] * t[1] * s, (foot ? r * .92 : base[1] + drop * t[1] * s), o[2] + d[2] * t[1] * s];
       const st = [[...at(-.35, r0), r0 * .7, r0 * .7, r0 * .8], [...at(0, r0), r0, r0 * .92, r0], [...at(.3, r0 * .92), r0 * .92, r0 * .86, r0 * .98], [...at(.48, r0 * .86), r0 * .84, r0 * .80, r0 * .86], [...at(.68, mix(r0, r1, .6)), mix(r0, r1, .5), mix(r0, r1, .55), mix(r0, r1, .4)], [...at(.86, r1), r1 * .96, r1 * .92, r1], [...at(.97, r1 * .9), r1 * .7, r1 * .8, r1 * .75], [...at(1.02, r1 * .8), r1 * .3, r1 * .4, r1 * .3]];
       out.push(new Tube(st, {M: 60, lat: [-d[2], 0, d[0]]}));
-      if (t[4]) claws.push({p: at(.93, r1), d: foot ? d : nrm([d[0], drop, d[2]]), l: Math.abs(t[4]), r: r1, hoof: t[4] < 0, bone: foot ? B.toe : B.fin, foot});
+      if (t[4]) claws.push({p: at(.93, r1), d: foot ? d : nrm([d[0], drop, d[2]]), l: Math.abs(t[4]), r: r1, hoof: t[4] < 0, bone: set === K.fingers ? B.fin : B.toe, foot});
     }
     return out;
   };
@@ -66,17 +66,37 @@ function build(id) {
   if (K.sickle) { const o = K.sickle, J = K.hind.j, b = [J[3][0] - .002, J[3][1] + .002, J[3][2] - .014], m = [b[0] + .026, .040, b[2] - .001], e = [b[0] + .044, .060, b[2] - .001], r = .0088; toesH[5] = new Tube([[...b, r, r, r], [...lerp3(b, m, .7), r, r, r * .9], [...m, r * .95, r * .95, r * .9], [...lerp3(m, e, .7), r * .9, r * .9, r * .85], [...e, r * .5, r * .5, r * .5]], {M: 60}); sickle = {p: lerp3(m, e, .75), l: o[3]}; }
 
   // ---- 眼睛的位置：從外面往裡找到臉的表面 ----
-  const headOnly = new Field([{tube: body, k: 0}], K.bumps);
+  const headOnly = new Field([{tube: body, k: 0, lo: fHd}], K.bumps);
   const surfZ = (x, y) => { let a = 0, b = K.body[5][4] * 3; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; headOnly.eval(x, y, m) < 0 ? (a = m) : (b = m); } return a; };
-  const er = K.eye[2], ez = surfZ(K.eye[0], K.eye[1]), eye = [K.eye[0], K.eye[1], ez - er * .42], nz = surfZ(K.nostril[0], K.nostril[1]), nr = K.nostril[2], ear = [K.ear[0], K.ear[1], surfZ(K.ear[0], K.ear[1])];
+  const er = K.eye[2], ez = surfZ(K.eye[0], K.eye[1]), eye = [K.eye[0], K.eye[1], ez - er * (id === 'raptor' ? .72 : .60)], nz = surfZ(K.nostril[0], K.nostril[1]), nr = K.nostril[2], ear = [K.ear[0], K.ear[1], surfZ(K.ear[0], K.ear[1])];
   const cx = body.at(fMo)[0], hx = K.hinge[0];
   const folds = LEN.u * ({raptor: 0, brachio: .0034}[id] ?? .0062);
+  // 臉的起伏：骨頭的稜、凹下去的地方、咬東西的肌肉、嘴唇、角質喙的邊
+  const segD = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy), 0, 1); return Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t); };
+  const beakAt = (x, y) => { if (!K.beak) return -1; const [u, h] = K.uv(x, y); return u - K.beak[0] - K.beak[1] * h + .012 * Math.sin(h * 46 + 1); };
+  const relief = (x, y, z) => {
+    const q = K.uv(x, y); if (q[0] < -.05 || q[0] > 1.1 || Math.abs(q[1]) > .6) return 0;
+    let v = 0; const side = ss(.012, .055, z / HL);
+    for (const l of K.ridges) { let d = 9; for (let i = 1; i < l.p.length; i++) d = Math.min(d, segD(q, l.p[i - 1], l.p[i])); if (d < l.w * 2.4) v += l.h * side * Math.exp(-((d / l.w) ** 2)); }
+    const b = beakAt(x, y), bk = ss(-.008, .008, b), f = 1 / (HL * .05), n = fbm(x * f, y * f, z * f + 3) - .5, top = ss(.02, .25, q[1]) * ss(.0, .12, q[0]);
+    v += K.rough * n * 2.2 * (.45 + top) * (1 - bk) + bk * .007;
+    if (K.tiles) { // 甲龍：頭上一塊一塊的骨片
+      const g = [q[0] / K.tiles, z / HL / K.tiles], i = g.map(Math.floor); let d0 = 9, d1 = 9; for (let a = -1; a < 2; a++) for (let e = -1; e < 2; e++) { const o = [i[0] + a, i[1] + e], d = Math.hypot(o[0] + .15 + .7 * noise(o[0] * 7.3 + .5, Math.abs(o[1] + .5) * 5.7, 2.5) - g[0], o[1] + .15 + .7 * noise(o[0] * 3.1 + 9.5, Math.abs(o[1] + .5) * 8.7, 7.5) - g[1]); d < d0 ? ((d1 = d0), (d0 = d)) : d < d1 && (d1 = d); }
+      v += (.016 * ss(.02, .30, d1 - d0) - .006) * ss(.16, .25, q[1]) * ss(.05, .15, q[0]) * (1 - bk);
+    }
+    return v * HL;
+  };
   const extra = (x, y, z) => {
-    let v = 0;
+    let v = relief(x, y, z);
     const de = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
-    if (de < er * 3.4) { v += er * .30 * Math.exp(-(((de - er * 1.22) / (er * .30)) ** 2)) - er * .55 * Math.exp(-((Math.hypot(x - eye[0], y - eye[1]) / (er * .80)) ** 4)) * ss(eye[2] - er * .4, eye[2] + er * .3, z); v += er * .22 * ss(0, er * .9, y - eye[1]) * Math.exp(-(((de - er * 1.5) / (er * .5)) ** 2)); }
+    if (de < er * 5) { // 眼窩淺淺凹下去，上面一道眉骨
+      const pr = (K.pitch * Math.PI) / 180, ux = (x - eye[0]) * Math.cos(pr) - (y - eye[1]) * Math.sin(pr), uy = (x - eye[0]) * Math.sin(pr) + (y - eye[1]) * Math.cos(pr), d2 = Math.hypot(ux, uy), out = ss(eye[2] - er * 1.2, eye[2], z);
+      v -= er * .30 * Math.exp(-((d2 / (er * 1.35)) ** 4)) * out;
+      v += er * K.brow * Math.exp(-(((uy - er * (1.45 - .10 * (ux / er) ** 2)) / (er * .55)) ** 2 + (ux / (er * 2.1)) ** 4)) * out;
+      v += er * .16 * Math.exp(-(((uy + er * (1.5 - .12 * (ux / er) ** 2)) / (er * .32)) ** 2 + (ux / (er * 1.5)) ** 4)) * out; // 眼袋
+    }
     const dn = Math.hypot(x - K.nostril[0], (y - K.nostril[1]) * 1.5, (z - nz) * .7);
-    if (dn < nr * 4) v += nr * .32 * Math.exp(-(((dn - nr * 1.1) / (nr * .45)) ** 2)) - nr * 1.0 * Math.exp(-((dn / (nr * .62)) ** 2));
+    if (dn < nr * 4) v += nr * .32 * Math.exp(-(((dn - nr * 1.1) / (nr * .45)) ** 2)) - nr * .75 * Math.exp(-((dn / (nr * .62)) ** 2));
     const da = Math.hypot(x - ear[0], y - ear[1], z - ear[2]), eR = K.ear[2];
     if (da < eR * 3) v -= eR * .5 * Math.exp(-((da / (eR * .6)) ** 2));
     if (folds && x < hx) { // 皮膚的皺褶：脖子、肩膀後面、大腿前面、肚子
@@ -87,9 +107,13 @@ function build(id) {
     }
     return v;
   };
-  const parts = [{tube: body, k: 0}, {tube: jaw, k: (x) => K.blend * .9 * ss(cx + (cx - hx) * .02, hx + (cx - hx) * .25, x) * Math.min(1, HL / LEN.u / .9)}, {tube: hind, k: K.blend * 1.7}, {tube: fore, k: K.blend * (K.fore.free ? .9 : 1.7)}];
+  const HD = 14, NK = 22; // 頭那段從哪裡開始、脖子那段到哪裡為止（取樣點）
+  const parts = [{tube: body, k: 0, hi: fHd + NK}, {tube: jaw, k: (x) => K.blend * .9 * ss(cx + (cx - hx) * .02, hx + (cx - hx) * .25, x) * Math.min(1, HL / LEN.u / .9)}, {tube: hind, k: K.blend * 1.7}, {tube: fore, k: K.blend * (K.fore.free ? .9 : 1.7)}];
   for (const t of toesH) t && parts.push({tube: t, k: small * .55, toe: 1});
   for (const t of toesF) t && parts.push({tube: t, k: small * (K.fore.free ? .10 : .5), toe: 2});
+  // 揉的量沿著頭的方向收掉，在脖子那段的切口之前就要是 0，不然後腦會有一圈台階
+  const pc = Math.cos((K.pitch * Math.PI) / 180), ps = Math.sin((K.pitch * Math.PI) / 180), along = (x, y) => (x - hd[0]) * pc - (y - hd[1]) * ps, cut = body.at(fHd + NK), cutU = along(cut[0], cut[1]);
+  parts.push({tube: body, k: (x, y) => Math.max(K.blend * 1.3 * (1 - ss(-cutU * .8, cutU * .92, along(x, y))), parts[1].k(x)), lo: fHd + HD}); // 頭和脖子分兩段再揉起來：同一根管子折過去，折角那裡會斷開
   const F = new Field(parts, K.bumps, extra), FI = new Field(parts, K.bumps);
 
   // ---- 骨架 ----
@@ -121,8 +145,9 @@ function build(id) {
     return w.map((v, i) => [b0 + i, v]).filter((v) => v[1] > .002);
   };
   /** 一點跟著哪幾根骨頭動。hint：這一點原本是哪一塊的 */
-  const W = (p, hint) => {
-    const [x, y] = p, z = Math.abs(p[2]), dB = body.dist(x, y, z), fb = body.lf, out = [];
+  const W = (p, hint, own = -1, ring = -1) => { // ring：腿上的點在自己那根腿的第幾圈
+    // own：這一點本來在第幾圈。脖子轉彎很急的地方，「最近的一節」會跳來跳去，要照自己那一圈
+    const [x, y] = p, z = Math.abs(p[2]), d1 = body.dist(x, y, z, 0, fHd + NK), f1 = body.lf, d2 = body.dist(x, y, z, fHd + HD), dB = Math.min(d1, d2), near = d1 < d2 ? f1 : Math.max(body.lf, fHd), fb = hint === 'jaw' ? Math.max(near, fHd + 6) : own > fHd - 110 ? mix(near, own, ss(fHd - 110, fHd - 80, own)) : near, out = [];
     const right = p[2] >= 0, put = (list, k) => { for (const [b, v] of list) out.push([right ? b : mirror(b), v * k]); };
     let rest = 1;
     if (x > hx - HL * .35 && hint !== 'body' ? true : x < cx && x > hx - HL * .35) {
@@ -131,8 +156,9 @@ function build(id) {
       put([[B.jaw, 1]], j); rest -= j;
     }
     for (const [t, b0, kk, toes, code] of [[hind, B.fem, K.blend * 1.5, toesH, 1], [fore, B.hum, K.blend * (K.fore.free ? .8 : 1.3), toesF, 2]]) {
+      if (code === 1 ? hint === 'fore' || hint === 'toe2' : hint === 'hind' || hint === 'toe1') continue; // 手不跟著腳動
       if (t.far(x, y, z) > K.blend * 2 && (code === 1 ? y > K.hind.j[3][1] * 3 : true) && !(hint === 'toe' + code)) continue;
-      const dL = t.dist(x, y, z), q = t.q(t.lf);
+      const dL = t.dist(x, y, z), q = t.q(ring >= 0 && hint === (code === 1 ? 'hind' : 'fore') ? ring : t.lf); // 手肘、膝蓋內側「最近的一節」會跳，照自己那一圈才不會被扯開
       let dT = 1e9; for (const o of toes) if (o) dT = Math.min(dT, o.far(x, y, z) > .3 * LEN.u ? 1e9 : o.dist(x, y, z));
       let inf = Math.min(1, ss(-kk, kk, dB - Math.min(dL, dT)));
       if (hint === 'hind' && code === 1 || hint === 'fore' && code === 2) inf = Math.max(inf, ss(.35, .9, q));
@@ -151,10 +177,10 @@ function build(id) {
 
   // ---- 顏色 ----
   const U = LEN.u, c3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-  const PINK = [.70, .36, .33], DARKP = [.42, .18, .17], KER = {trike: [.33, .29, .22], stego: [.30, .27, .20], ankylo: [.34, .28, .20]}[id];
+  const PINK = [.70, .36, .33], DARKP = [.42, .18, .17], KER = {trike: [.40, .34, .24], stego: [.34, .30, .20], ankylo: [.38, .31, .21]}[id];
   const color = (p, n, hint) => {
-    const [x, y] = p, z = Math.abs(p[2]), fb = body.closest(x, y, 0), r = body.at(fb), b = (x - r[0]) * r[6] + (y - r[1]) * r[7], v = clamp(b / (b > 0 ? r[12] : r[13]), -1.2, 1.2);
-    const n1 = fbm(x / U * 1.3, y / U * 1.3, p[2] / U * 1.3), n2 = fbm(x / U * 4 + 9, y / U * 4, p[2] / U * 4), n3 = noise(x / U * 14, y / U * 14, p[2] / U * 14), tailK = 1 - ss(fH * .75, fH * 1.05, fb), headK = ss(fHd - 12, fHd + 10, fb);
+    const [x, y] = p, z = Math.abs(p[2]), fb = body.closest(x, y, 0), r = body.at(fb), b = (x - r[0]) * r[6] + (y - r[1]) * r[7], v0 = clamp(b / (b > 0 ? r[12] : r[13]), -1.2, 1.2);
+    const n1 = fbm(x / U * 1.3, y / U * 1.3, p[2] / U * 1.3), n2 = fbm(x / U * 4 + 9, y / U * 4, p[2] / U * 4), n3 = noise(x / U * 14, y / U * 14, p[2] / U * 14), tailK = 1 - ss(fH * .75, fH * 1.05, fb), headK = ss(fHd - 12, fHd + 10, fb), v = b > 0 ? v0 : clamp(b / mix(r[13], Math.max(r[13], r[12] * 1.15), headK), -1.2, 1.2);
     const leg = hint === 'hind' || hint === 'fore' || hint?.startsWith('toe');
     let c = c3(P.belly, P.side, ss(-.75, -.12, v + (n1 - .5) * .5 + tailK * .35 + headK * .25));
     if (id === 'raptor' && leg && !hint.startsWith('fore')) c = c3(P.side, P.belly, .25 * ss(.2, -.4, n[2] * Math.sign(p[2] || 1)));
@@ -162,7 +188,7 @@ function build(id) {
     const dl = leg ? 1 : ss(-K.blend, K.blend, body.dist(x, y, z) - Math.min(hind.dist(x, y, z), fore.dist(x, y, z)));
     if (dl > 0) { const low = 1 - ss(K.hind.j[3][1], K.hind.j[1][1] * 1.1, y); let l = c3(c3(P.side, P.limb, .7), P.limb, low); if (id !== 'raptor') l = c3(l, P.belly, .35 * (1 - ss(-.2, .5, n[2] * Math.sign(p[2] || 1) + .3)) * (1 - low)); else l = c3(P.side, P.limb, ss(K.hind.j[1][1] * 1.0, K.hind.j[1][1] * .72, y)); c = c3(c, l, dl * (hint === 'fore' && K.fore.free ? .6 : ss(K.hind.j[0][1] * 1.02, K.hind.j[0][1] * .55, y))); }
     if (headK > 0) c = c3(c, P.head, headK * .6 * ss(-.9, .1, v));
-    if (hint === 'jaw' || hint === 'cheek') { jaw.dist(x, y, z); const q = jaw.lb / (jaw.lb > 0 ? jaw.r[12] : jaw.r[13]), top = c3(P.head, P.side, .35); c = c3(P.belly, top, ss(-.95, -.15, q + (n1 - .5) * .7)); }
+    if (hint === 'jaw' || hint === 'cheek') { jaw.dist(x, y, z); const q = jaw.lb / (jaw.lb > 0 ? jaw.r[12] : jaw.r[13]), top = c3(P.head, P.side, .35); const jc = c3(P.belly, top, ss(-.95, -.15, q + (n1 - .5) * .7)); c = hint === 'cheek' ? jc : c3(jc, c, ss(cx - (cx - hx) * .1, hx + (cx - hx) * .2, x) * ss(-.9, -.2, q)); }
     // 花紋
     const band = (per, sharp, wob = 1.1) => { const s = r[17] / U / per + (n1 - .5) * wob; return ss(.5 - sharp, .5 + sharp, .5 + .5 * Math.sin(s * 6.283)); };
     let m = 0;
@@ -175,16 +201,17 @@ function build(id) {
     c = c3(c, P.mark, clamp(m, 0, 1) * (1 - dl * .55));
     // 臉：眼睛周圍深一點、重點色
     const de = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
-    c = c3(c, P.mark, .75 * (1 - ss(er * 1.1, er * 2.0, de)));
+    c = c3(c, P.mark, (id === 'raptor' ? .75 : .38) * (1 - ss(er * 1.0, er * 2.6, de)));
     if (id === 'trex' && headK > .3) c = c3(c, P.hot, .55 * Math.exp(-(((x - K.bumps[0][0]) / (HL * .11)) ** 2 + ((y - K.bumps[0][1]) / (HL * .06)) ** 2)) + .18 * ss(.45, .7, n2) * ss(.2, .7, v));
-    if (id === 'raptor' && headK > .2) { c = c3(c, P.mark, .55 * Math.exp(-(((y - eye[1] + (x - eye[0]) * .28) / (er * .8)) ** 2)) * ss(eye[0] - er * 6, eye[0], x)); c = c3(c, P.belly, .8 * Math.exp(-(((y - eye[1] - er * 2.0) / (er * .8)) ** 2)) * ss(eye[0] + er * 5, eye[0], x)); }
+    if (id === 'raptor' && headK > .2) { c = c3(c, P.mark, .42 * ss(eye[0] + HL * .10, eye[0] + HL * .50, x)); c = c3(c, P.mark, .55 * Math.exp(-(((y - eye[1] + (x - eye[0]) * .28) / (er * .8)) ** 2)) * ss(eye[0] - er * 6, eye[0], x)); c = c3(c, P.belly, .8 * Math.exp(-(((y - eye[1] - er * 2.0) / (er * .8)) ** 2)) * ss(eye[0] + er * 5, eye[0], x)); }
     if (id === 'brachio' && headK > .5) c = c3(c, P.hot, .35 * ss(.4, .9, v) * ss(eye[0], eye[0] + HL * .2, x));
     const g = .84 + .20 * n3 + .18 * (n2 - .5); c = c.map((q) => q * g);
     const dn = Math.hypot(x - K.nostril[0], (y - K.nostril[1]) * 1.5, (z - nz) * .7); c = c.map((q) => q * mix(.30, 1, ss(nr * .3, nr * 1.0, dn)));
     // 嘴裡面、角質的嘴
-    if (hint === 'body' && x > cx - (cx - hx) * .4 && fb > fHd) { const q = ss(-.62, -.80, v) * ss(cx - (cx - hx) * .4, cx, x) * (1 - ss(.80, .97, z / Math.max(1e-4, r[14]))); c = c3(c, c3(DARKP, PINK, ss(cx, cx + HL * .3, x)), q); }
+    if (hint === 'body' && x > cx - (cx - hx) * .4 && fb > fHd) { const q = ss(-.62, -.80, v0) * ss(cx - (cx - hx) * .4, cx, x) * (1 - ss(.80, .97, z / Math.max(1e-4, r[14]))); c = c3(c, c3(DARKP, PINK, ss(cx, cx + HL * .3, x)), q); }
     if (hint === 'jaw' && x > hx) { jaw.dist(x, y, z); const vj = jaw.lb / jaw.r[12]; const q = ss(.62, .80, vj) * (1 - ss(.80, .97, z / Math.max(1e-4, jaw.r[14]))); c = c3(c, c3(DARKP, PINK, ss(hx, cx + HL * .3, x)), q); }
-    if (KER) { const q = ss(tip[0] - HL * {trike: .26, stego: .16, ankylo: .13}[id], tip[0] - HL * {trike: .20, stego: .11, ankylo: .08}[id], x + (n2 - .5) * HL * .04); c = c3(c, KER.map((w) => w * (.8 + .35 * n3)), q); }
+    if (KER) { const b = beakAt(x, y), q = ss(-.004, .006, b), st = noise(x / HL * 9, y / HL * 60, z / HL * 60); c = c3(c, KER.map((w) => w * (.62 + .45 * st + .25 * n3) * mix(1, .45, ss(.08, .24, b))), q); c = c.map((w) => w * (1 - .45 * Math.exp(-((b / .010) ** 2)))); }
+    if (headK > .5) { const [u, h] = K.uv(x, y); let a = 0; for (const l of K.ridges) { let d = 9; for (let i = 1; i < l.p.length; i++) d = Math.min(d, segD([u, h], l.p[i - 1], l.p[i])); a += Math.sign(l.h) * Math.exp(-((d / l.w) ** 2)); } c = c.map((w) => w * (1 + .16 * clamp(a, -1.3, 1))); } // 凹的地方深一點、稜線亮一點
     if (leg) { const q = 1 - ss(0, K.hind.j[3][1] * 1.6, y); if (!(hint !== 'hind' && hint !== 'toe1' && K.fore.free)) c = c3(c, [.36, .30, .23], q * .35); }
     return c.map((q) => clamp(q, .012, 1));
   };
@@ -193,29 +220,61 @@ function build(id) {
   // ---- 外皮：身體、下巴、四條腿、腳趾 ----
   const skin = new Mesh(), idx = {}, addI = (part, list, o) => { const a = (idx[part] ||= []); for (const v of list) a.push(v + o); };
   const lerpR = (a, b, n) => Array.from({length: n}, (_, i) => a + ((b - a) * i) / n);
-  const rings = [...lerpR(1.5, fH, HR[0]), ...lerpR(fH, fN, HR[1]), ...lerpR(fN, fHd, HR[2]), ...lerpR(fHd, fE - .25, HR[3] - 1), fE - .25];
+  // 一半照長度、一半照節數：嘴尖那幾節很密，不要把格子都用在那裡
+  const even = (t, a, b, n) => { const l0 = t.at(a)[17], l1 = t.at(b)[17], g = (f) => .72 * (t.at(f)[17] - l0) / (l1 - l0) + .28 * (f - a) / (b - a); return Array.from({length: n}, (_, i) => { let p = a, q = b; for (let k = 0; k < 26; k++) { const m = (p + q) / 2; g(m) < i / n ? (p = m) : (q = m); } return i ? (p + q) / 2 : a; }); };
+  const rings = [...lerpR(1.5, fH, HR[0]), ...lerpR(fH, fN, HR[1]), ...lerpR(fN, fHd, HR[2]), ...even(body, fHd, fE - .25, HR[3] - 1), fE - .25];
   const lay = (tube, fs, nv, hint, self) => {
     const nu = fs.length, m = new Mesh(), hf = nv / 2, sym = hint === 'body' || hint === 'jaw', P = new Float64Array((nu * nv + 2) * 3), N = P.slice(), C = P.slice(), WW = Array(nu * nv + 2);
+    const Q = [], own = Float64Array.from({length: nu * nv + 2}, (_, k) => fs[Math.min(nu - 1, Math.floor(k / nv))]), bur = new Uint8Array(nu * nv + 2), nape = new Float64Array(nu * nv + 2), meshN = [];
     const one = (p, k) => {
       let q = p;
       const others = F.d(p[0], p[1], p[2], self), kk = hint === 'body' ? K.blend : hint === 'jaw' ? parts[1].k(p[0]) : small;
-      const buried = others < -Math.max(kk * .55, LEN.e * 2) && hint !== 'toe0';
-      if (!buried) {
+      let buried = others < -Math.max(kk * (hint === 'jaw' ? .10 : .55), LEN.e * 2) && hint !== 'toe0';
+      const sink = () => { const c = tube.at(fs[Math.floor(k / nv)]); q = lerp3(p, [c[0], c[1], c[2]], .16); };
+      if (buried) sink();
+      else {
         q = F.project(p, LEN.e, 0, 6, U * 1.2);
         const r = tube.r2 || (tube.r2 = new Float64Array(18)); tube.at(fs[Math.floor(k / nv)], r);
-        if (len3(sub(q, p)) > Math.max(r[12], r[14]) * 1.1 + kk) q = p; // 兩頭收尖的地方不要被推飛
+        if (hint === 'jaw' && p[0] < cx && jaw.dist(q[0], q[1], Math.abs(q[2])) - F.d(q[0], q[1], q[2], self) > kk * .10) (buried = true), sink(); // 這裡已經是脖子或臉的皮了，下巴這層藏進去
+        else if (len3(sub(q, p)) > Math.max(r[12], r[14]) * 1.1 + kk) q = p; // 兩頭收尖的地方不要被推飛
       }
       if (hint !== 'body' && hint !== 'jaw' && !(K.fore.free && (hint === 'fore' || hint === 'toe2'))) q[1] = Math.max(q[1], U * .003); // 腳底是平的
-      const n = F.normal(q, LEN.e * 1.2);
-      if (buried && sym) { const g = tube.dist(q[0], q[1], Math.abs(q[2])); void g; }
-      P.set(q, k * 3); N.set(n, k * 3);
-      const a = buried ? .35 : ao(q, n), c = color(q, n, hint);
-      C.set(c.map((v) => v * a), k * 3); WW[k] = W(q, hint);
+      Q[k] = q; bur[k] = buried ? 1 : 0;
     };
+    const fin = (q, k) => {
+      const buried = bur[k];
+      if (sym && nape[k] < .3 && F.eval(q[0], q[1], q[2]) > LEN.e * 1.5) { // 拉平後跑到身體外面的點：往自己這根管子的中心收，不要貼到對面去（喉嚨那條溝，一邊是脖子、一邊是下巴）
+        const c = tube.at(own[k]), t = [c[0], c[1], q[2] * .5]; let a = 0, b = 1; for (let i = 0; i < 22; i++) { const m = (a + b) / 2, u = lerp3(q, t, m); F.eval(u[0], u[1], u[2]) > 0 ? (a = m) : (b = m); }
+        q = lerp3(q, t, b);
+      }
+      let n = F.normal(q, LEN.e * 1.2);
+      if (meshN[k]) n = nrm(lerp3(n, meshN[k], ss(.02, .4, nape[k])));
+      P.set(q, k * 3); N.set(n, k * 3);
+      const a = buried && nape[k] < .3 ? .72 : ao(q, n), c = color(q, n, hint);
+      C.set(c.map((v) => v * a), k * 3); WW[k] = W(q, hint, hint === 'body' ? own[k] : -1, hint === 'hind' || hint === 'fore' ? own[k] : -1);
+    };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) if (!(sym && j > hf)) one(tube.surf(fs[i], (j / nv) * Math.PI * 2), i * nv + j);
+    if (hint === 'body') { // 脖子和頭轉彎的地方、下巴後面，圈圈會疊在一起：來回拉平幾次，再貼回表面
+      const at = (i, j) => { j = ((j % nv) + nv) % nv; const m = j > hf, q = Q[i * nv + (m ? nv - j : j)]; return m ? [q[0], q[1], -q[2]] : q; };
+      const wt = fs.map((f) => (hint === 'body' ? ss(fHd - 78, fHd - 48, f) * (1 - ss(fHd + 18, fHd + 40, f)) : 0));
+      for (let it = 0; it < 420; it++) { const N2 = Q.slice(), O2 = own.slice(); for (let i = 1; i < nu - 1; i++) if (wt[i] > .01) for (let j = 0; j <= hf; j++) { const k = i * nv + j, q = Q[k], a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), w = wt[i] * .7; O2[k] = own[k] + ((own[k - nv] + own[k + nv]) * .32 + own[k] * .36 - own[k]) * w; let p = [0, 1, 2].map((e) => q[e] + ((a[e] + b[e]) * .32 + (c[e] + d[e]) * .18 - q[e]) * w); if (!bur[k] && it > 300 && it % 12 === 11) p = F.project(p, LEN.e, 0, 5, U * .8); if (j === 0 || j === hf) p[2] = 0; N2[k] = p; } for (let k = 0; k < N2.length; k++) Q[k] = N2[k]; own.set(O2); }
+    }
+    if (hint === 'fore' || hint === 'hind') { // 手肘、膝蓋內側的圈圈會疊在一起，伸直時變成一道黑縫：攤平再貼回表面
+      const wt = fs.map((f) => { const q = tube.q(f); return ss(.55, .85, q) * (1 - ss(1.2, 1.5, q)); });
+      for (let it = 0; it < 120; it++) { const N2 = Q.slice(), O2 = own.slice(); for (let i = 1; i < nu - 1; i++) if (wt[i] > .01) for (let j = 0; j < nv; j++) { const k = i * nv + j, q = Q[k], a = Q[k - nv], b = Q[k + nv], c = Q[i * nv + (j + nv - 1) % nv], d = Q[i * nv + (j + 1) % nv], w = wt[i] * .7; O2[k] = own[k] + ((own[k - nv] + own[k + nv]) * .32 + own[k] * .36 - own[k]) * w; let p = [0, 1, 2].map((e) => q[e] + ((a[e] + b[e]) * .32 + (c[e] + d[e]) * .18 - q[e]) * w); if (!bur[k] && it % 8 === 7) p = F.project(p, LEN.e, 0, 5, U * .8); N2[k] = p; } for (let k = 0; k < N2.length; k++) Q[k] = N2[k]; own.set(O2); }
+    }
+    const throat = id === 'trex' || id === 'trike'; // 這兩種脖子前面往內凹，喉嚨也拉成一片平順的皮
+    // 後腦：頭和脖子兩段接起來的那條細縫，直接抹平（不再貼回表面），方向也照抹平後的格子算
+    if (hint === 'body') {
+      const at = (i, j) => { j = ((j % nv) + nv) % nv; const m = j > hf, q = Q[i * nv + (m ? nv - j : j)]; return m ? [q[0], q[1], -q[2]] : q; };
+      for (let i = 1; i < nu - 1; i++) for (let j = 0; j <= hf; j++) nape[i * nv + j] = Math.max(ss(fHd - 30, fHd - 5, fs[i]) * (1 - ss(fHd + 38, fHd + 58, fs[i])) * (1 - ss(hf * .45, hf * .68, j)), throat ? ss(fHd - (id === 'trike' ? 33 : 44), fHd - (id === 'trike' ? 27 : 32), fs[i]) * (1 - ss(fHd - 12, fHd + 4, fs[i])) * ss(hf * (id === 'trike' ? .72 : .5), hf * (id === 'trike' ? .86 : .7), j) : 0);
+      for (let it = 0; it < (id === 'trex' ? 160 : 60); it++) { const N2 = Q.slice(); for (let i = 1; i < nu - 1; i++) for (let j = 0; j <= hf; j++) { const k = i * nv + j, w = nape[k] * .7; if (w < .01) continue; const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1); N2[k] = [0, 1, 2].map((e) => Q[k][e] + ((a[e] + b[e]) * .4 + (c[e] + d[e]) * .1 - Q[k][e]) * w); if (j === 0 || j === hf) N2[k][2] = 0; } for (let k = 0; k < N2.length; k++) Q[k] = N2[k]; }
+      for (let i = 1; i < nu - 1; i++) for (let j = 0; j <= hf; j++) if (nape[i * nv + j] > .01) { const n = nrm(cross(sub(at(i, j + 1), at(i, j - 1)), sub(at(i + 1, j), at(i - 1, j)))), m = F.normal(Q[i * nv + j], LEN.e * 1.2), g = n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0 ? -1 : 1; meshN[i * nv + j] = n.map((v) => v * g); }
+    }
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
       const k = i * nv + j;
       if (sym && j > hf) { const o = i * nv + (nv - j); for (const X of [P, N, C]) (X[k * 3] = X[o * 3]), (X[k * 3 + 1] = X[o * 3 + 1]), (X[k * 3 + 2] = X === C ? X[o * 3 + 2] : -X[o * 3 + 2]); WW[k] = WW[o].map(([b, v]) => [mirror(b), v]); }
-      else one(tube.surf(fs[i], (j / nv) * Math.PI * 2), k);
+      else fin(Q[k], k);
     }
     [[0, 0], [nu - 1, 1]].forEach(([i, q]) => { const k = nu * nv + q, r = tube.at(fs[i]), sg = q ? 1 : -1; { const o = [0, 0, 0]; for (let j = 0; j < nv; j++) for (let c = 0; c < 3; c++) o[c] += P[(i * nv + j) * 3 + c] / nv; P.set(o, k * 3); void r; } N.set([r[3] * sg, r[4] * sg, r[5] * sg], k * 3); C.set(C.slice(i * nv * 3, i * nv * 3 + 3), k * 3); WW[k] = WW[i * nv]; });
     m.p = Array.from(P); m.n = Array.from(N); m.c = Array.from(C); m.w = WW;
@@ -230,7 +289,7 @@ function build(id) {
     faces(rings.length, NV, (i, j) => (i < cutT ? 'tail' : i >= cutN ? 'head' : Math.abs(((j + .5) / NV) * 2 - 1) > .47 ? 'back' : 'belly'), skin.count); // j 在上面那一半＝背
     skin.add(m, {anchor: [0, 0, 0]});
   }
-  { const fs = [...lerpR(1, jaw.M - .4, 71), jaw.M - .4], m = lay(jaw, fs, 56, 'jaw', 1); faces(72, 56, () => 'head', skin.count); skin.add(m, {anchor: [0, 0, 0]}); }
+  { const fs = [...even(jaw, 1, jaw.M - .4, 71), jaw.M - .4], m = lay(jaw, fs, 56, 'jaw', 1); faces(72, 56, () => 'head', skin.count); skin.add(m, {anchor: [0, 0, 0]}); }
   const sideBoth = (m, nu, nv, part) => { faces(nu, nv, () => part, skin.count); skin.add(m, {anchor: [0, 0, 0]}); const o = skin.count, i0 = idx[part].length; faces(nu, nv, () => part, o); for (let k = i0; k < idx[part].length; k += 3) [idx[part][k + 1], idx[part][k + 2]] = [idx[part][k + 2], idx[part][k + 1]]; skin.add({...m, i: [], u: [], a: [], count: m.count}, {flip: true, map: mirror, anchor: [0, 0, 0]}); };
   for (const [t, hint, part, self] of [[hind, 'hind', 'legs', 2], [fore, 'fore', 'arms', 3]]) { const fs = [...lerpR(t.M * .02, t.M - .3, 95), t.M - .3]; sideBoth(lay(t, fs, 48, hint, self), 96, 48, part); }
   const toeSet = (set, hint, part, base) => set.forEach((t) => {
@@ -246,14 +305,26 @@ function build(id) {
   const rigid = (m, b) => m.skin(() => [[b, 1]]);
   // 角質：根部淺、尖端深，一圈一圈的紋
   const horny = (m, a, b, c0, c1, ringN = 0) => { const d = sub(b, a), l2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2; return m.paint((p) => { const q = sub(p, a), t = clamp((q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / l2, 0, 1), n = noise(p[0] / U * 24, p[1] / U * 24, p[2] / U * 24), k = .82 + .3 * n + (ringN ? .07 * Math.sin(t * ringN * 6.283) : 0); return c3(c0, c1, ss(.1, .95, t)).map((v) => clamp(v * k, 0, 1)); }); };
-  { // 眼球
-    const m = new Mesh(), ny = 20, nx = 28, dir = nrm({trex: [.42, .02, 1], raptor: [.45, .0, 1]}[id] || [.12, .02, 1]), up = nrm(sub([0, 1, 0], dir.map((v) => v * dir[1]))), rt = cross(up, dir);
-    for (let i = 0; i <= ny; i++) for (let j = 0; j < nx; j++) { const a = (i / ny) * Math.PI, b = (j / nx) * Math.PI * 2, l = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)], n = [0, 1, 2].map((q) => rt[q] * l[0] + up[q] * l[1] + dir[q] * l[2]); m.p.push(...add(eye, n, er)); m.n.push(...n); m.c.push(...l.map((v) => v * .5 + .5)); }
+  { // 眼球和眼皮：眼皮是真的一圈皮，中間開一道杏仁形的縫
+    const en = F.normal([eye[0], eye[1], ez], er * 1.5), dir = nrm([en[0] * .5 + {trex: .42, raptor: .34}[id] * 1 || en[0] * .5 + .12, en[1] * .35, Math.max(.6, en[2])]);
+    const m = new Mesh(), ny = 20, nx = 28, tl = ((K.lid - K.pitch) * Math.PI) / 180, up0 = nrm(sub([0, 1, 0], dir.map((v) => v * dir[1]))), rt0 = cross(up0, dir), rt = add(rt0.map((v) => v * Math.cos(tl)), up0, Math.sin(tl)), up = add(up0.map((v) => v * Math.cos(tl)), rt0, -Math.sin(tl));
+    const wd = (l) => [0, 1, 2].map((q) => rt[q] * l[0] + up[q] * l[1] + dir[q] * l[2]);
+    for (let i = 0; i <= ny; i++) for (let j = 0; j < nx; j++) { const a = (i / ny) * Math.PI, b = (j / nx) * Math.PI * 2, l = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)], n = wd(l); m.p.push(...add(eye, n, er)); m.n.push(...n); m.c.push(...l.map((v) => v * .5 + .5)); }
     for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) { const q = i * nx + j, r = i * nx + ((j + 1) % nx); m.i.push(q, q + nx, r, r, q + nx, r + nx); }
+    const g = new Mesh(), nb = 56, nr = 15, [hu, hl, hw] = {trex: [.50, .44, .84], raptor: [.48, .54, .90], ankylo: [.46, .46, .82]}[id] || [.58, .50, .86];
+    for (let i = 0; i <= nr; i++) for (let j = 0; j < nb; j++) {
+      const b = (j / nb) * Math.PI * 2, sb = Math.sin(b), cb = Math.cos(b), k = i / nr, x0 = hw * cb, y0 = (sb > 0 ? hu : hl) * sb * Math.abs(sb) ** .25, z0 = Math.sqrt(1 - x0 * x0 - y0 * y0), l = nrm(lerp3([x0, y0, z0], [cb * .995, sb * .995, .02], k ** .9));
+      const upK = ss(-.2, .5, sb), rim = ss(0, .16, k), fold = Math.sin(k * (sb > 0 ? 17 : 14) + .4 * Math.sin(b * 3)) * ss(.15, .3, k) * .028, rad = er * (.985 + (.125 + .055 * upK) * rim * (1 - .45 * ss(.35, 1, k)) + fold);
+      g.p.push(...add(eye, wd(l), rad));
+    }
+    for (let i = 0; i < nr; i++) for (let j = 0; j < nb; j++) { const q = i * nb + j, r = i * nb + ((j + 1) % nb); g.i.push(q, q + nb, r, r, q + nb, r + nb); }
+    g.normals(); { const q = (7 * nb + 14) * 3, o = sub(g.p.slice(q, q + 3), eye); if (o[0] * g.n[q] + o[1] * g.n[q + 1] + o[2] * g.n[q + 2] < 0) { for (let k = 0; k < g.i.length; k += 3) [g.i[k + 1], g.i[k + 2]] = [g.i[k + 2], g.i[k + 1]]; g.normals(); } }
+    let vi = 0; g.paint((p, n) => { const k = Math.floor(vi++ / nb) / nr; return color(p, n, 'body').map((v) => v * mix(.42, .92, ss(.0, .22, k))); });
+    both('eyes', 'scute', rigid(g, B.head), eye);
     both('eyes', 'eye', rigid(m, B.head), eye);
   }
   { // 舌頭、嘴角的皮
-    const st = []; for (let i = 0; i <= 8; i++) { const t = i / 8, f = mix(jaw.f(2.2), jaw.M * .93, t), r = jaw.at(f), w = Math.sin(Math.PI * clamp(.12 + t * .86, 0, 1)) ** .5; st.push([r[0] + r[6] * r[12] * .92, r[1] + r[7] * r[12] * .92, 0, r[12] * .30 * w, r[12] * .5 * w, r[14] * .50 * w]); }
+    const st = []; for (let i = 0; i <= 8; i++) { const t = i / 8, f = mix(jaw.f(2.2), jaw.M * .80, t), r = jaw.at(f), w = Math.sin(Math.PI * clamp(.12 + t * .86, 0, 1)) ** .5; st.push([r[0] + r[6] * r[12] * .92, r[1] + r[7] * r[12] * .92, 0, r[12] * .30 * w, r[12] * .5 * w, r[14] * .50 * w]); }
     const t = new Tube(st), m = loft(t, Array.from({length: 26}, (_, i) => (i / 25) * t.M), 20).normals(); m.paint((p) => PINK.map((v) => v * (.92 + .25 * noise(p[0] / HL * 40, p[1] / HL * 40, p[2] / HL * 40)))); put('mouth', 'flesh', rigid(m, B.jaw), {anchor: [hx, K.hinge[1], 0]});
     const nu = 14, nw = 10, g = new Mesh();
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nw; j++) { const u = i / nu, x = K.hips === 'bird' ? mix(hx - (cx - hx) * .05, cx + (cx - hx) * .06, u) : mix(hx + (cx - hx) * .1, cx + (cx - hx) * .55, u), fu = body.closest(x, K.hinge[1], 0), a = body.surf(fu, 2.12, .97), fj = jaw.closest(x, a[1] - HL * .08, 0), b = jaw.surf(fj, 1.05, .95), v = j / nw, p = lerp3(a, b, v), s = Math.sin(Math.PI * v); if (K.hips === 'bird') p[2] *= 1 + .05 * s - .10 * ss(.7, 1, u) * s; else { p[2] *= 1 - .20 * s * (1 - .3 * u); p[0] -= HL * .02 * s * u; } g.p.push(...p); g.c.push(...c3(PINK, DARKP, .3 + .5 * s)); g.w.push([[B.head, 1 - ss(0, 1, v)], [B.jaw, ss(0, 1, v)]]); }
@@ -264,10 +335,10 @@ function build(id) {
   { // 牙齒：每一顆高低不一樣
     const sh = K.teeth.shape;
     for (const [side, t, tube, b] of [['up', K.teeth.up, body, B.head], ['low', K.teeth.low, jaw, B.jaw]]) {
-      const [n, lat, h, r, a0 = .02, a1 = .94] = t, end = tube.M - (side === 'up' ? 2 : 3), back = side === 'up' ? (sh === 'leaf' ? body.f(K.mouth - 1.7) : fMo + 1) : jaw.closest(cx + HL * .01, jaw.at(jaw.M * .5)[1], 0);
+      const [n, lat, h, r, a0 = .02, a1 = .94] = t, end = tube.f(tube.st.length - (side === 'up' ? (sh === 'leaf' ? 5 : 4.6) : sh === 'leaf' ? 3.9 : 3.5)), pt = (K.pitch * Math.PI) / 180, uv = [Math.sin(pt), Math.cos(pt)], back = side === 'up' ? (sh === 'leaf' ? body.f(K.mouth - 1.7) : fMo + 1) : jaw.closest(cx + HL * .01, jaw.at(jaw.M * .5)[1], 0);
       for (let i = 0; i < n; i++) {
         const u = mix(a0, a1, i / (n - 1)), f = mix(end, back, u), q = tube.at(f).slice(), dn = side === 'up' ? -1 : 1, hh = side === 'up' ? q[13] : q[12], big = sh === 'spike' ? (side === 'up' ? mix(.62, 1, ss(.05, .3, u)) * mix(1, .5, ss(.45, 1, u)) : mix(.85, .55, u)) * (.80 + .36 * noise(i * 3.7, side === 'up' ? 1 : 7, 2)) : .85 + .2 * noise(i * 3.1, 5, 1), H = h * big, R0 = r * Math.sqrt(big);
-        const leafy = sh === 'leaf', kb = leafy ? .56 : .72, z = q[14] * (leafy ? .74 : 1) * mix(lat * .55, lat, ss(0, .12, u)), base = [q[0] + q[6] * dn * hh * kb, q[1] + q[7] * dn * hh * kb, z], out = [q[6] * dn - q[3] * .16 * (sh === 'leaf' ? 0 : 1), q[7] * dn - q[4] * .16, .06], tipP = add(base, nrm(out), H + hh * (leafy ? .30 : .28)), mid = add(lerp3(base, tipP, .55), [q[3], q[4], 0], H * (sh === 'spike' ? .07 : 0));
+        const leafy = sh === 'leaf', kb = leafy ? .56 : sh === 'spike' && side === 'up' ? .52 : .60, z = q[14] * (leafy ? .70 : side === 'up' ? .80 : .82) * mix(lat * .30, lat, ss(0, .20, u)), base = [q[0] + q[6] * dn * hh * kb, q[1] + q[7] * dn * hh * kb, z], out = [uv[0] * dn - uv[1] * .10 * (sh === 'leaf' ? 0 : 1), uv[1] * dn + uv[0] * .10, .05], tipP = add(base, nrm(out), H + hh * (leafy ? .30 : .28)), mid = add(lerp3(base, tipP, .55), [q[3], q[4], 0], H * (sh === 'spike' ? .07 : 0));
         const wz = sh === 'leaf' ? .55 : .72, m = spindle([[...base, R0, R0, R0 * wz], [...lerp3(base, mid, .6), R0 * 1.02, R0 * 1.02, R0 * wz * 1.02], [...mid, R0 * .84, R0 * .84, R0 * wz * .85], [...lerp3(mid, tipP, .62), R0 * (sh === 'peg' ? .8 : .52), R0 * (sh === 'peg' ? .8 : .52), R0 * wz * .55], [...lerp3(mid, tipP, .92), R0 * .22, R0 * .22, R0 * .18], [...tipP, R0 * .04, R0 * .04, R0 * .04]], 11, 9);
         const cc = [.90, .84, .68]; m.paint((p) => { const k = clamp(len3(sub(p, base)) / H, 0, 1); return c3([.62, .47, .30], cc, ss(.15, .55, k)); });
         both('teeth', 'tooth', rigid(m, b), base);
@@ -279,14 +350,22 @@ function build(id) {
     let m, e;
     if (c.hoof) { const d = c.d, l = c.l, r = c.r * 1.12; e = add(c.p, d, l * .7); m = spindle([[...add(c.p, d, -l * .45), r * .5, r * .5, r * .8], [...add(c.p, d, -l * .1), r * 1.02, r * .95, r * 1.10], [...add([c.p[0], c.p[1] * .86, c.p[2]], d, l * .25), r * .84, r * .84, r * 1.10], [...add([c.p[0], c.p[1] * .62, c.p[2]], d, l * .52), r * .48, r * .56, r * .92], [...add([c.p[0], c.p[1] * .5, c.p[2]], d, l * .66), r * .12, r * .3, r * .5]], 14, 14, {lat: [-d[2], 0, d[0]]}); }
     else { const d = c.d, l = c.l, r = c.r * .82, y = (t) => (c.foot === true ? mix(c.p[1] * 1.05, r * .18, ss(.1, 1, t)) : c.p[1] + d[1] * l * t - l * .42 * t * t), at = (t) => [c.p[0] + d[0] * l * t, y(t), c.p[2] + d[2] * l * t]; e = at(1); m = spindle([[...at(-.18), r * .6, r * .6, r * .5], [...at(0), r, r, r * .82], [...at(.3), r * .86, r * .82, r * .68], [...at(.6), r * .58, r * .56, r * .46], [...at(.85), r * .3, r * .28, r * .24], [...at(1), r * .05, r * .05, r * .05]], 16, 12, {lat: [-d[2], 0, d[0]]}); }
-    both(c.bone === B.fin ? 'arms' : 'legs', 'horn', rigid(horny(m, c.p, e, k0, k), c.bone), c.p);
+    both(c.bone === B.fin ? 'arms' : 'legs', 'horn', c.hoof ? ((w) => horny(m, c.p, e, k0, k).skin(() => w))(W(add(c.p, c.d, -c.l * .35), c.bone === B.fin ? 'toe2' : 'toe1')) : rigid(horny(m, c.p, e, k0, k), c.bone), c.p); // 蹄跟旁邊的皮用同一組骨頭，不會飛離腳掌
   }
   if (sickle) { // 鐮刀爪
     const [x, y, z] = sickle.p, L = sickle.l, st = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = 1.25 - t * 2.25, R = L * .52, r = .0088 * (1 - t * .93); st.push([x + R * (Math.sin(t * 2.25 - 1.25) + Math.sin(1.25)) * .95, y + R * (Math.cos(t * 2.25 - 1.25) - Math.cos(1.25)) * 1.0, z, r * 1.25, r * 1.25, r * .6]); }
     const m = spindle(st, 24, 12); both('sickle', 'horn', rigid(horny(m, [x, y, z], st[8], [.34, .28, .2], [.09, .075, .065]), B.claw), sickle.p);
   }
   // 身體表面上的一點和朝外的方向
-  const onSkin = (f, th) => { const p = F.project(body.surf(f, th), LEN.e, 0, 5), n = F.normal(p, LEN.e * 3); return {p, n}; };
+  const onSkin = (f, th) => {
+    const p = F.project(body.surf(f, th), LEN.e, 0, 5), n = F.normal(p, LEN.e * 3);
+    if (f > fHd - 34 && f < fHd + 62) { // 後腦抹平過，跟場的表面差一點點：改貼到真的皮上，刺才不會浮起來
+      let b = -1, bd = 1e9; for (let r = HR[0] + HR[1]; r < rings.length; r++) for (let j = 0; j < NV; j++) { const k = (r * NV + j) * 3, d = (skin.p[k] - p[0]) ** 2 + (skin.p[k + 1] - p[1]) ** 2 + (skin.p[k + 2] - p[2]) ** 2; if (d < bd) (bd = d), (b = k); }
+      const t = [0, 1, 2].map((c) => skin.p[b + c]), m = [0, 1, 2].map((c) => skin.n[b + c]), h = (p[0] - t[0]) * m[0] + (p[1] - t[1]) * m[1] + (p[2] - t[2]) * m[2];
+      return {p: p.map((v, c) => v - m[c] * h), n: m, w: skin.w[b / 3]};
+    }
+    return {p, n};
+  };
   /** 一塊骨質的鱗甲：橢圓的底貼著皮膚，中間有一條脊 */
   const scute = (f, th, rf, ra, h, keel, col, spike = null, nr = 4, na = 14) => {
     const m = new Mesh(), r = body.at(f), r0 = (r[12] + r[14]) * .5, dt = .07, rad = clamp(len3(sub(onSkin(f, th + dt).p, onSkin(f, th - dt).p)) / (2 * dt), r0 * .5, r0 * 3), stp = clamp(len3(sub(onSkin(clamp(f + 2, 1, body.M - 1), th).p, onSkin(clamp(f - 2, 1, body.M - 1), th).p)) / 4, LEN.step * .6, LEN.step * 2.5), mid = onSkin(f, th), T = [r[3], r[4], r[5]], ring = [];
@@ -301,7 +380,7 @@ function build(id) {
     m.normals();
     { let s = 0; for (let k = 0; k < m.n.length; k += 3) s += m.n[k] * mid.n[0] + m.n[k + 1] * mid.n[1] + m.n[k + 2] * mid.n[2]; if (s < 0) { for (let k = 0; k < m.i.length; k += 3) [m.i[k + 1], m.i[k + 2]] = [m.i[k + 2], m.i[k + 1]]; m.normals(); } }
     let vi = 0; m.paint((p) => { const k = vi ? (1 + Math.floor((vi - 1) / na)) / nr : 0, n = noise(p[0] / U * 22, p[1] / U * 22, p[2] / U * 22); vi++; return c3(col[0], col[1], ss(.35, 1, k) * .8).map((q) => clamp(q * (.78 + .4 * n), 0, 1)); });
-    const w = W(mid.p, 'x'); return {m: m.skin(() => w), a: mid.p};
+    const w = mid.w || W(mid.p, 'x'); return {m: m.skin(() => w), a: mid.p};
   };
   const two = (part, mat, s, th) => { if (Math.abs(th) < .01) put(part, mat, s.m, {anchor: s.a}); else both(part, mat, s.m, s.a); };
   const sAt = (u) => (u < 0 ? arcAt(sH * (1 + u)) : u < 1 ? arcAt(mix(sH, sN, u)) : arcAt(mix(sN, sD, u - 1))); // -1 尾尖、0 屁股、1 脖子根、2 頭根
@@ -309,12 +388,12 @@ function build(id) {
 
   if (id === 'trex') { const rnd = seeds(11), col = [c3(P.back, P.belly, .28), P.mark]; for (let i = 0; i < 74; i++) { const u = mix(-.82, 1.9, i / 73), f = sAt(u), s = U * mix(.022, .042, Math.sin(Math.PI * i / 73)); two('back', 'scute', scute(f, 0, s * 1.5, s * .8, s * 1.0, 1.3, col, null, 3, 10), 0); } for (let i = 0; i < 90; i++) { const u = mix(-.5, 1.7, rnd()), th = .25 + rnd() * .75, s = U * (.012 + .018 * rnd()); two('back', 'scute', scute(sAt(u), th, s * 1.2, s, s * .55, .6, col, null, 2, 8), th); } }
   if (id === 'trike') {
-    const eyeH = [3.72, 1.98, .24], hornC = [[.55, .49, .37], [.16, .13, .10]];
+    const mv = (pts, d) => pts.map((q) => [q[0] + d[0], q[1] + d[1], ...q.slice(2)]), dE = [K.eye[0] - 3.70, K.eye[1] - 1.80], nT = hAt(...K.um(.765, .275)), dN = [nT[0] - 4.40, nT[1] - 1.64], cT = hAt(...K.um(.27, .05)), dC = [cT[0] - 3.50, cT[1] - 1.40], eyeH = [3.72 + dE[0], 1.98 + dE[1], .24], hornC = [[.55, .49, .37], [.16, .13, .10]];
     const mkHorn = (pts) => { const m = spindle(pts, 34, 20); return horny(m, pts[0].slice(0, 3), pts[pts.length - 1].slice(0, 3), ...hornC, 9); };
-    both('horns', 'horn', rigid(mkHorn([[3.62, 1.86, .22, .12, .12, .11], [3.74, 2.02, .245, .135, .13, .12], [3.92, 2.22, .29, .115, .112, .105], [4.14, 2.40, .335, .092, .09, .086], [4.40, 2.54, .37, .064, .062, .06], [4.62, 2.62, .385, .034, .034, .032], [4.76, 2.655, .39, .004, .004, .004]]), B.head), eyeH);
-    put('horns', 'horn', rigid(mkHorn([[4.37, 1.58, 0, .11, .12, .07], [4.42, 1.70, 0, .10, .10, .062], [4.47, 1.82, 0, .066, .066, .046], [4.52, 1.92, 0, .03, .03, .022], [4.545, 1.965, 0, .004, .004, .004]]), B.head), {anchor: [4.4, 1.6, 0]});
+    both('horns', 'horn', rigid(mkHorn(mv([[3.62, 1.86, .22, .12, .12, .11], [3.74, 2.02, .245, .135, .13, .12], [3.92, 2.22, .29, .115, .112, .105], [4.14, 2.40, .335, .092, .09, .086], [4.40, 2.54, .37, .064, .062, .06], [4.62, 2.62, .385, .034, .034, .032], [4.76, 2.655, .39, .004, .004, .004]], dE)), B.head), eyeH);
+    put('horns', 'horn', rigid(mkHorn(mv([[4.37, 1.58, 0, .11, .12, .07], [4.42, 1.70, 0, .10, .10, .062], [4.47, 1.82, 0, .066, .066, .046], [4.52, 1.92, 0, .03, .03, .022], [4.545, 1.965, 0, .004, .004, .004]], dN)), B.head), {anchor: [4.4 + dN[0], 1.6 + dN[1], 0]});
     // 頭盾：薄薄一大片，往後上方張開，像馬鞍一樣彎；邊緣一圈小三角
-    const na = 72, nr = 26, m = new Mesh(), base = [3.36, 1.93], R = (a) => 1 + .035 * Math.max(0, Math.cos(a * 11)) ** 2 * ss(1.95, 1.5, Math.abs(a));
+    const na = 72, nr = 26, m = new Mesh(), base = [3.36 + dE[0] * .8, 1.93 + dE[1]], R = (a) => 1 + .035 * Math.max(0, Math.cos(a * 11)) ** 2 * ss(1.95, 1.5, Math.abs(a));
     const pt = (a, k, s) => { const c = Math.cos(a), len = c > 0 ? 1.26 : .50, r = (.20 + (1 - .20) * k * (k > .9 ? R(a) : 1)) * mix(1, .62, ss(1.75, 2.35, Math.abs(a))), u = c * len * r, z = Math.sin(a) * 1.06 * r, bow = .16 * z * z - .10 * Math.sin(Math.PI * k) * (1 - z * z) + .10 * k * k, t = .042 * (1 - .45 * k) * (k > .97 ? .4 : 1); return [base[0] - u * .74 - bow * .55 - s * t * .72, base[1] + u * .80 - bow * .52 - .10 * z * z + s * t * .70 * -1 * -1, z]; };
     for (const s of [1, -1]) for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) m.p.push(...pt(mix(-2.35, 2.35, j / na), i / nr, s));
     const w = na + 1, off = (nr + 1) * w;
@@ -326,9 +405,9 @@ function build(id) {
     { const q = (12 * w + 36) * 3; if (m.n[q] < 0) { for (let k = 0; k < m.i.length; k += 3) [m.i[k + 1], m.i[k + 2]] = [m.i[k + 2], m.i[k + 1]]; m.normals(); } }
     m.c = [];
     for (let v = 0; v < m.count; v++) { const q = v % off, i = Math.floor(q / w) / nr, a = mix(-2.35, 2.35, (q % w) / na), [x, y, z] = m.p.slice(v * 3, v * 3 + 3), n1 = fbm(x * 3, y * 3, z * 3), n2 = noise(x * 16, y * 16, z * 16); let c = c3(P.head, P.side, .4); const eyeD = Math.hypot((Math.abs(a) - .72) / .34, (i - .62) / .24); if (v < off) { c = c3(c, P.hot, .85 * ss(1.25, .75, eyeD + (n1 - .5) * .5)); c = c3(c, P.mark, .8 * ss(.62, .40, eyeD + (n1 - .5) * .3)); c = c3(c, P.belly, .5 * Math.exp(-(((eyeD - 1.35) / .16) ** 2))); c = c3(c, P.hot, .45 * ss(.86, .95, i)); } c = c3(c, [.55, .47, .34], .6 * ss(.965, 1, i)); m.c.push(...c.map((g) => clamp(g * (.76 + .3 * n2 + .2 * n1) * mix(.62, 1, ss(0, .3, i)), 0, 1))); }
-    put('frill', 'plate', rigid(m, B.head), {anchor: [3.3, 2.0, 0]});
+    put('frill', 'plate', rigid(m, B.head), {anchor: [3.3 + dE[0], 2.0 + dE[1], 0]});
     for (let i = 0; i < 10; i++) { const a = i * .205, p = pt(a, 1.0, 0), q = pt(a, 1.075, 0), d = pt(a + .1, 1, 0), wd = len3(sub(d, p)) * .98; if (i > 9) break; const t = spindle([[...lerp3(p, q, -.35), wd * .72, wd * .72, .045], [...p, wd * .80, wd * .80, .042], [...lerp3(p, q, .5), wd * .62, wd * .62, .034], [...q, wd * .22, wd * .22, .016]], 9, 12, {lat: nrm(cross(sub(q, p), sub(d, p)))}); horny(t, p, q, [.56, .47, .34], [.40, .33, .24]); a < .01 ? put('frill', 'horn', rigid(t, B.head), {anchor: p}) : both('frill', 'horn', rigid(t, B.head), p); }
-    both('horns', 'horn', rigid(horny(spindle([[3.52, 1.42, .40, .07, .07, .05], [3.45, 1.34, .47, .065, .065, .05], [3.38, 1.26, .525, .035, .035, .03], [3.34, 1.21, .55, .004, .004, .004]], 14, 12), [3.52, 1.42, .4], [3.34, 1.21, .55], ...hornC), B.head), [3.5, 1.4, .4]);
+    both('horns', 'horn', rigid(horny(spindle(mv([[3.52, 1.42, .40, .07, .07, .05], [3.45, 1.34, .47, .065, .065, .05], [3.38, 1.26, .525, .035, .035, .03], [3.34, 1.21, .55, .004, .004, .004]], dC), 14, 12), [3.52 + dC[0], 1.42 + dC[1], .4], [3.34 + dC[0], 1.21 + dC[1], .55], ...hornC), B.head), [3.5 + dC[0], 1.4 + dC[1], .4]);
     const rnd = seeds(5), col = [c3(P.side, P.belly, .35), P.mark]; for (let i = 0; i < 190; i++) { const u = mix(-.55, .98, rnd()), th = .12 + rnd() * 1.5, s = U * (.022 + .040 * rnd() ** 2); two('back', 'scute', scute(sAt(u), th, s * 1.1, s, s * .42, .45, col, null, 2, 8), th); }
   }
   if (id === 'stego') {
@@ -357,8 +436,11 @@ function build(id) {
     for (const [u, n] of [[1.18, 5], [1.62, 4]]) for (let q = 0; q < n; q++) { const th = .16 + q * .34; two('armor', 'scute', scute(sAt(u), th, U * .105, U * .085, U * .085, 1.2, col, q === n - 1 ? nrm([-.2, 0, 1]) : null, 5, 18), th); } // 脖子的兩圈
     for (let i = 0; i < 240; i++) { const u = mix(-.45, 1.9, rnd()), th = .05 + rnd() * 1.5, s = U * (.012 + .012 * rnd()); two('armor', 'scute', scute(sAt(u), th, s, s, s * .6, .3, col, null, 2, 7), th); }
     const horn = (pts) => both('armor', 'horn', rigid(horny(spindle(pts, 16, 14), pts[0].slice(0, 3), pts[pts.length - 1].slice(0, 3), [.58, .49, .36], [.34, .27, .19]), B.head), pts[0].slice(0, 3));
-    horn([[2.86, 1.13, .28, .10, .10, .07], [2.80, 1.18, .37, .085, .085, .06], [2.73, 1.215, .455, .045, .045, .035], [2.69, 1.23, .50, .005, .005, .005]]); horn([[2.87, .94, .30, .09, .09, .06], [2.82, .88, .39, .075, .075, .05], [2.76, .82, .455, .04, .04, .03], [2.73, .795, .485, .005, .005, .005]]);
-    { const rn = seeds(77), pts = []; for (let i = 0; i < 46; i++) { const f = mix(fHd + 8, fE - 26, rn()), th = rn() * 1.25; if (pts.some((q) => Math.hypot((q[0] - f) * 1.0, (q[1] - th) * 26) < 9)) continue; pts.push([f, th]); const s = HL * (.060 + .02 * rn()); const p = onSkin(f, th); if (Math.hypot(p.p[0] - eye[0], p.p[1] - eye[1], p.p[2] - eye[2]) < er * 3) continue; two('head', 'scute', scute(f, th, s, s, s * .30, .1, [c3(P.head, P.belly, .3), P.mark], null, 3, 9), th < .08 ? 0 : th); } }
+    // 頭後面兩對三角形的角：貼著頭的後角往外往後長
+    const hw = K.headL * K.um(1, 1)[1], hp = (u, y, z, a, b, c) => [...hAt(...K.um(u, y)), z * hw * K.wide, a * hw, b * hw, c * hw];
+    horn([hp(.20, .24, .36, .13, .10, .085), hp(.13, .275, .43, .115, .085, .075), hp(.06, .305, .50, .062, .05, .045), hp(.01, .325, .545, .006, .006, .006)]);
+    horn([hp(.24, .03, .39, .12, .095, .07), hp(.19, -.01, .46, .10, .08, .06), hp(.13, -.06, .52, .052, .045, .038), hp(.09, -.09, .55, .006, .006, .006)]);
+    { const rn = seeds(77), pts = []; for (let i = 0; i < 46; i++) { const f = mix(fHd + 8, fE - 26, rn()), th = rn() * 1.25; if (pts.some((q) => Math.hypot((q[0] - f) * 1.0, (q[1] - th) * 26) < 9)) continue; pts.push([f, th]); const s = HL * (.060 + .02 * rn()); const p = onSkin(f, th); if (Math.hypot(p.p[0] - eye[0], p.p[1] - eye[1], p.p[2] - eye[2]) < er * 3) continue; two('head', 'scute', scute(f, th, s, s, s * .17, .1, [c3(P.head, P.belly, .14), P.mark], null, 3, 9), th < .08 ? 0 : th); } }
     // 尾槌
     const e = body.at(8), cxx = e[0] - .05, cy = e[1], ell = (x, y, z, X, Y, Z, a, b, c) => (Math.hypot((x - X) / a, (y - Y) / b, (z - Z) / c) - 1) * Math.min(a, b, c);
     const m = nets((x, y, z) => { const az = Math.abs(z); let v = ell(x, y, az, cxx - .02, cy, .125, .245, .115, .135); v = smin(v, ell(x, y, az, cxx - .26, cy - .005, .05, .10, .09, .09), .05); v = smin(v, ell(x, y, az, cxx + .22, cy, 0, .28, .085, .085), .08); return v + .012 * (noise(x * 16, y * 16, z * 16) - .5) + .006 * noise(x * 46, y * 46, z * 46); }, [[cxx - .42, cy - .16, -.31], [cxx + .56, cy + .16, .31]], .017);
@@ -370,7 +452,7 @@ function build(id) {
     for (let i = 0; i < 15; i++) { const t = i / 14, p = t < .5 ? lerp3(J[1], J[2], t * 2) : lerp3(J[2], add(J[3], [.03, -.02, 0]), t * 2 - 1), d = nrm([mix(-1, -.62, t), mix(-.40, -.86, t), mix(.10, .26, t)]), n = nrm([.12, .10, 1]), L = mix(.115, .185, Math.sin(Math.PI * clamp(.12 + t * .72, 0, 1))), m = feather('feathers', add(p, [0, -.006, .006 + .0006 * i]), d, n, L, .0145, t < .5 ? [[B.uln, 1]] : [[B.han, 1]], bar(P.side, P.mark)); both('feathers', 'feather', m, p); }
     for (let i = 0; i < 16; i++) { const t = i / 15, p = t < .5 ? lerp3(J[1], J[2], t * 2) : lerp3(J[2], J[3], t * 2 - 1), d = nrm([mix(-1, -.7, t), mix(-.30, -.7, t), .14]), m = feather('feathers', add(p, [0, 0, .010 + .0004 * i]), d, nrm([.12, .16, 1]), .062, .0105, t < .5 ? [[B.uln, 1]] : [[B.han, 1]], (q) => c3(P.side, P.belly, .35 + .3 * q)); both('feathers', 'feather', m, p); }
     for (let i = 0; i < 20; i++) { const t = i / 19, f = mix(sAt(-.52), 6, t), r = body.at(f), a = 1.35, p = body.surf(f, a, .9), d = nrm([-1, .02, mix(.55, .16, t)]), m = feather('feathers', p, d, nrm([0, 1, -.12]), mix(.09, .19, ss(.1, .9, t)), .0135, W([p[0], p[1], .0001], 'x'), bar(P.side, P.mark), .03); both('feathers', 'feather', m, p); void r; }
-    for (let i = 0; i < 26; i++) { const t = i / 25, f = mix(fHd + 26, fHd - 26, t), a = .05 + .42 * ((i * .618) % 1), s = onSkin(f, a), r = body.at(f), d = nrm(add([-r[3], -r[4], 0], s.n, .55)), m = feather('feathers', add(s.p, s.n, -.002), d, s.n, .026 + .016 * Math.sin(Math.PI * t), .0042, W(s.p, 'x'), (q) => c3(P.back, P.hot, .5 * q), .1); both('feathers', 'feather', m, s.p); }
+    for (let i = 0; i < 64; i++) { const t = i / 63, f = mix(fHd + 30, fHd - 30, t), a = .03 + .50 * ((i * .618) % 1), s = onSkin(f, a), r = body.at(f), d = nrm(add([-r[3], -r[4], 0], s.n, .22 + .16 * noise(i * 2.3, 1, 1))), m = feather('feathers', add(s.p, s.n, -.002), d, s.n, .016 + .020 * Math.sin(Math.PI * t) * (.7 + .5 * noise(i * 1.7, 4, 2)), .0027, W(s.p, 'x'), (q) => c3(P.back, P.hot, .5 * q), .1); both('feathers', 'feather', m, s.p); }
   }
 
   // ---- 裡面 ----
@@ -396,7 +478,9 @@ function build(id) {
     q.nn = push(planar8((k, c) => Math.round(clamp(m.n[k * 3 + c], -1, 1) * 127), 3));
     q.c = push(planar8((k, c) => Math.round(clamp(m.c[k * 3 + c], 0, 1) * 255), 3));
     q.b = push(planar8((k, c) => m.w[k][c]?.[0] ?? 0, 4));
-    q.w = push(planar8((k, c) => Math.round((m.w[k][c]?.[1] ?? 0) * 255), 4));
+    // 四個整數加起來一定要剛好 255：少 1 的話，離原點 6 公尺的頭會偏掉 2 公分多，皮就破成一片一片
+    const w8 = m.w.map((w) => { const o = [0, 1, 2, 3].map((c) => Math.round((w[c]?.[1] ?? 0) * 255)); o[o.indexOf(Math.max(...o))] += 255 - o.reduce((a, b) => a + b); return o; });
+    q.w = push(planar8((k, c) => w8[k][c], 4));
     if (extra.anchor) { delete q.anchor; q.a = push(planar16((k, c) => { const t = T3([m.a[k * 3], m.a[k * 3 + 1], m.a[k * 3 + 2]])[c]; return Math.round(clamp((t - q.lo[c] + q.sz[c]) / (3 * q.sz[c]), 0, 1) * 65535); })); }
     if (m.u.length) q.u = push(planar8((k, c) => Math.round(clamp(m.u[k * 2 + c], 0, 1) * 255), 2));
     return q;
@@ -409,7 +493,9 @@ function build(id) {
   K.fore.j.forEach((p, i) => { joints[B.hum + i] = J3(p); joints[B.hum + 4 + i] = J3([p[0], p[1], -p[2]]); });
   const sk = sickle ? sickle.p : K.hind.j[3]; joints[34] = J3(sk); joints[35] = J3([sk[0], sk[1], -sk[2]]);
   const hs = [0, 0]; for (let k = 0; k < skin.p.length; k += 3) hs[0] = Math.max(hs[0], skin.p[k + 1]);
-  const head = {id, S, mx, joints, eye: J3(eye), eyeR: er * S, head: HL * S, trunk: LEN.trunk * S, u: U * S, height: hs[0] * S, box: [(box[0] - mx) * S, (box[1] - mx) * S], free: !!K.fore.free, hipY: body.at(fH)[1] * S,
+  let beak = [90, 0, 0]; // 角質喙的分界面（給皮膚的著色器）
+  if (K.beak) { const pr = (K.pitch * Math.PI) / 180, c = Math.cos(pr), s = Math.sin(pr), n = [c - K.beak[1] * s, -(s + K.beak[1] * c)], l = Math.hypot(...n), o = K.at(0, 0); beak = [((K.beak[0] * HL + n[0] * o[0] + n[1] * o[1]) / l - (n[0] / l) * mx) * S, Math.atan2(n[1], n[0]), 1]; }
+  const head = {id, S, mx, beak, joints, eye: J3(eye), eyeR: er * S, head: HL * S, trunk: LEN.trunk * S, u: U * S, height: hs[0] * S, box: [(box[0] - mx) * S, (box[1] - mx) * S], free: !!K.fore.free, hipY: body.at(fH)[1] * S,
     skin: {...enc(skin), parts: Object.fromEntries(Object.entries(idx).map(([k, v]) => [k, encI(v)]))},
     feats: feats.map((g) => ({part: g.part, mat: g.mat, ...enc(g.m, {anchor: true}), i: encI(g.m.i)})), ins: ins.map((g) => ({part: g.part, mat: g.mat, ...enc(g.m), i: encI(g.m.i)}))};
   const js = Buffer.from(JSON.stringify(head)), pad = Buffer.alloc((4 - ((js.length + 4) % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(js.length + pad.length);
