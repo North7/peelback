@@ -9,7 +9,7 @@ const b = await chromium.launch({args: ['--use-angle=metal', '--enable-gpu', '--
 const MY = [0.65, 0.28, -0.7];
 const views = {bus: MY, plane: MY, car: MY, train: MY, penguin: [0.8, 0.12, -0.6], dino: [0.72, 0.12, -0.68]};
 for (const v of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split(',')) {
-  const p = await b.newPage({viewport: {width: 1600, height: 1000}, reducedMotion: v === 'dino' ? 'reduce' : 'no-preference'});
+  const p = await b.newPage({viewport: {width: 1600, height: 1000}, reducedMotion: ['dino', 'penguin'].includes(v) ? 'reduce' : 'no-preference'});
   await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await p.goto('file://' + path.join(ROOT, 'dist/peelback.inline.html') + '#' + v);
   await p.waitForTimeout(5000);
@@ -20,7 +20,12 @@ for (const v of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split('
     const c = __BUS.camera;
     // 地板、地上的光斑都藏起來，只留車
     const root = __BUS.bus.root; let sc = root; while (sc.parent) sc = sc.parent;
-    sc.traverse((o) => { if (o.isMesh) { let q = o, inRoot = false; while (q) { if (q === root) inRoot = true; q = q.parent; } if (!inRoot) o.visible = false; } });
+    sc.traverse((o) => {
+      if (!o.isMesh) return;
+      for (let q = o; q; q = q.parent) if (q === root) return;
+      o.visible = false;
+      if (v === 'penguin') o.layers.disableAll(); // 冰塊每幀會重新設 visible，拍封面時排除在鏡頭外
+    });
     // 場景背景鎖成這次要的底色（app 每一格都會照白天／晚上重設背景，這裡讓它改不動），黑底、白底各拍一張才能去背
     { const col = sc.background.clone().set(bg); col.copy = function () { return this; }; col.lerp = function () { return this; }; sc.background = col; }
     document.querySelectorAll('#app > *:not(canvas)').forEach((e) => { if (!e.querySelector('canvas')) e.style.visibility = 'hidden'; });
@@ -39,6 +44,10 @@ for (const v of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split('
     c.setViewOffset = () => {};
     c.clearViewOffset(); c.fov = 22; c.aspect = 1.6; c.up.set(0, 1, 0);
     const d = new V(...pos).normalize().multiplyScalar(r / Math.sin((11 * Math.PI) / 180) * 0.62);
+    if (v === 'penguin') {
+      ctr.set(0.04, 2.12, 0);
+      d.setLength(12.8);
+    }
     c.position.copy(ctr).add(d); c.lookAt(ctr); c.updateProjectionMatrix();
   }, {bg, theme, pos: views[v], v});
   await p.waitForTimeout(1500);

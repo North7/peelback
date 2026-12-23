@@ -17,9 +17,9 @@ const LOOK = {
 };
 // 由下到上：[高度, 前後中心, 前後半徑, 左右半徑]
 const RINGS = [
-  [0.007, -0.003, 0.004, 0.004], [0.009, -0.003, 0.027, 0.030], [0.018, -0.004, 0.041, 0.044], [0.042, -0.004, 0.0475, 0.0485], [0.072, -0.002, 0.0475, 0.0465],
-  [0.098, 0.001, 0.0405, 0.0395], [0.117, 0.005, 0.0325, 0.0325], [0.130, 0.009, 0.0285, 0.0290], [0.146, 0.013, 0.0305, 0.0300], [0.162, 0.014, 0.0300, 0.0292],
-  [0.176, 0.011, 0.0235, 0.0230], [0.185, 0.008, 0.0120, 0.0120], [0.187, 0.007, 0.0010, 0.0010],
+  [0.007, -0.003, 0.004, 0.004], [0.009, -0.003, 0.027, 0.030], [0.018, -0.004, 0.041, 0.044], [0.042, -0.004, 0.050, 0.051], [0.072, -0.002, 0.050, 0.049],
+  [0.098, 0.001, 0.043, 0.042], [0.117, 0.005, 0.035, 0.035], [0.130, 0.009, 0.030, 0.031], [0.146, 0.013, 0.0325, 0.0320], [0.162, 0.014, 0.0320, 0.0312],
+  [0.176, 0.011, 0.0255, 0.025], [0.187, 0.009, 0.0120, 0.0120], [0.189, 0.009, 0.0001, 0.0001],
 ];
 const ring = (t) => {
   const f = t * (RINGS.length - 1), i = Math.min(RINGS.length - 2, f | 0), u = f - i, P = [-1, 0, 1, 2].map((d) => RINGS[Math.min(RINGS.length - 1, Math.max(0, i + d))]);
@@ -92,7 +92,7 @@ function paint(id, wing) {
   return t;
 }
 
-const LAYERS = 20, FUR = {n: LAYERS, dens: 1250};
+const LAYERS = 20, FUR = {n: LAYERS, dens: 1070, crown: 0.135, lay: 0.52, long: 1.45, curl: 2.3, root: 0.70, tip: 1.12};
 
 export function makeChick() {
   const group = new THREE.Group(), meshes = [], tex = {};
@@ -119,12 +119,14 @@ export function makeChick() {
   const face = (x, y, z) => Math.hypot(x - 0.043, y - 0.153, z); // 離嘴巴根部多遠
   const body = (u, v) => {
     const [y, cx, rx, rz] = ring(v), a = u * 2 * Math.PI - Math.PI, c = Math.cos(a), s = Math.sin(a);
-    const muzzle = 0.0055 * Math.exp(-((a / 0.42) ** 2) - ((y - 0.152) / 0.0085) ** 2); // 嘴巴根部鼓出來
+    const muzzle = 0.0048 * Math.exp(-((a / 0.42) ** 2) - ((y - 0.152) / 0.0085) ** 2); // 嘴巴根部鼓出來
     return [cx + c * rx + muzzle, y, s * rz];
   };
   coat(sheet(112, 104, body, ([x, y, z]) => {
     const head = ss(0.122, 0.136, y);
-    let l = 0.0098 * (1 - head) + 0.0046 * head;
+    let l = 0.011 * (1 - head) + 0.0053 * head;
+    l *= 1 + 0.10 * Math.sin(x * 830 + z * 460) * Math.cos(y * 580 - z * 700);
+    l *= 0.18 + 0.82 * ss(0.0038, 0.008, Math.hypot(x - 0.0365, y - EYE.y, Math.abs(z) - 0.023));
     if (y > 0.14) l *= 0.25 + 0.75 * ss(0.004, 0.017, face(x, y, z));
     return l * (1 - 0.45 * (1 - ss(0.008, 0.02, y)));
   }), skinM, furM);
@@ -133,7 +135,7 @@ export function makeChick() {
   const wings = [];
   for (const side of [1, -1]) {
     const hold = new THREE.Group();
-    hold.position.set(-0.001, 0.108, side * 0.034);
+    hold.position.set(-0.001, 0.108, side * 0.038);
     group.add(hold);
     const W = [[0, 0.004, 0.003], [0.08, 0.010, 0.0058], [0.35, 0.0125, 0.0055], [0.65, 0.0110, 0.0042], [0.9, 0.0075, 0.003], [1, 0.0008, 0.0006]];
     const at = (v) => { let i = 0; while (i < W.length - 2 && v > W[i + 1][0]) i++; const k = ss(W[i][0], W[i + 1][0], v); return [1, 2].map((q) => W[i][q] + (W[i + 1][q] - W[i][q]) * k); };
@@ -146,29 +148,39 @@ export function makeChick() {
   }
 
   // 眼睛：黑亮的，外面一圈細細的眼皮
-  const eyeM = new THREE.MeshStandardMaterial({color: '#0a0808', roughness: 0.05, envMapIntensity: 1.6}), lidM = new THREE.MeshStandardMaterial({color: '#2b2a2c', roughness: 0.7});
+  const eyes = [];
+  const eyeM = new THREE.MeshStandardMaterial({color: '#0a0808', roughness: 0.14, envMapIntensity: 1.3}), lidM = new THREE.MeshStandardMaterial({color: '#2b2a2c', roughness: 0.7});
+  eyeM.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec2 vIris;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vIris = position.xy / .004;');
+    sh.fragmentShader = 'varying vec2 vIris;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float r = length(vIris);
+      diffuseColor.rgb += vec3(.061,.032,.016)*smoothstep(.50,.59,r)*(1.-smoothstep(.72,.95,r));
+      diffuseColor.rgb += vec3(.52,.65,.77)*(1.-smoothstep(.047,.145,length(vIris-vec2(-.25,.36))));`);
+  };
   for (const side of [1, -1]) {
     let v = 0;
     while (ring(v)[0] < EYE.y) v += 0.002;
     const p = new THREE.Vector3(...body((EYE.a * side + Math.PI) / (2 * Math.PI), v)), dir = new THREE.Vector3(Math.cos(EYE.a), 0.08, Math.sin(EYE.a) * side).normalize();
-    const e = add(new THREE.SphereGeometry(0.0044, 24, 18), eyeM);
-    e.position.copy(p).addScaledVector(dir, 0.0004);
-    const lid = add(new THREE.TorusGeometry(0.0041, 0.0007, 8, 28), lidM);
-    lid.position.copy(p).addScaledVector(dir, 0.0022);
+    const e = add(new THREE.SphereGeometry(0.004, 32, 24), eyeM);
+    e.position.copy(p).addScaledVector(dir, 0.0006);
+    const lid = add(new THREE.TorusGeometry(0.00395, 0.00049, 10, 32), lidM);
+    lid.position.copy(p).addScaledVector(dir, 0.0012);
     lid.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    e.quaternion.copy(lid.quaternion);
+    eyes.push({e, lid});
   }
 
   // 嘴：上下兩片，尖端微微往下彎
   const beakM = new THREE.MeshStandardMaterial({roughness: 0.42}), footM = new THREE.MeshStandardMaterial({roughness: 0.75}), clawM = new THREE.MeshStandardMaterial({color: '#141315', roughness: 0.4});
   const none = () => 0;
   const beak = (y0, len, h, w, drop) => sheet(20, 18, (u, v) => {
-    const a = u * 2 * Math.PI, r = Math.sqrt(1 - v ** 1.7 * 0.985), s = Math.sin(a);
+    const a = u * 2 * Math.PI, r = Math.sqrt(1 - v ** 1.7), s = Math.sin(a);
     return [0.040 + len * v, y0 - drop * v * v + s * h * r * (s < 0 ? 0.55 : 1), Math.cos(a) * w * r];
   }, none);
   const jaw = new THREE.Group();
   group.add(jaw);
-  add(beak(0.1525, 0.0215, 0.0040, 0.0043, 0.0030), beakM, group, 'beak');
-  add(beak(0.1500, 0.0185, 0.0022, 0.0036, 0.0012), beakM, jaw, 'beak');
+  add(beak(0.1525, 0.025, 0.0048, 0.0056, 0.0036), beakM, group, 'beak');
+  add(beak(0.1492, 0.0215, 0.0026, 0.0046, 0.0016), beakM, jaw, 'beak');
 
   // 腳：三根腳趾、小爪子
   for (const side of [1, -1]) {
@@ -188,10 +200,21 @@ export function makeChick() {
     }
   }
 
+  // 前後、身高、左右寬度和嘴長。以腳底和嘴角為縮放中心。
+  const shape = {
+    emperor: [1, 1, 1, 1], king: [1.07, 1.08, 1.09, 1.15], gentoo: [1.03, .95, 1.06, 1.07],
+    adelie: [.99, .94, 1.01, .93], african: [.98, .91, 1, 1.03], little: [.96, .83, .98, .90],
+  };
   const setKind = (id) => {
+    const [x, y, z, bill] = shape[id] || shape.emperor;
+    group.scale.set(x, y, z);
     const t = (tex[id] ||= [paint(id, false), paint(id, true)]), L = LOOK[id] || LOOK.emperor;
     for (const o of meshes) {
       const m = o.material, r = o.userData.role;
+      if (r === 'beak') {
+        o.scale.x = bill;
+        o.position.x = 0.040 * (1 - bill);
+      }
       if (r === 'body' || r === 'wing') {
         if (!m.map) m.needsUpdate = true;
         m.map = t[r === 'body' ? 0 : 1];
@@ -200,8 +223,12 @@ export function makeChick() {
   };
   setKind('emperor');
   /** open：翅膀張多開（0～1）；cry：嘴張多開 */
-  const pose = (open, cry) => {
-    for (const w of wings) w.hold.rotation.set(-w.side * (0.10 + 1.25 * open), 0, 0.10);
+  const pose = (open, cry, blink = 0) => {
+    for (const {e, lid} of eyes) {
+      e.scale.set(1, .91 * (1 - .96 * blink), .63 * (1 - .82 * blink));
+      lid.scale.y = .88 * (1 - .93 * blink);
+    }
+    for (const w of wings) w.hold.rotation.set(-w.side * (0.18 + 1.12 * open), 0, 0.10);
     // 下嘴繞著嘴角往下開
     jaw.rotation.z = -0.32 * cry;
     jaw.position.set(0.040 - (0.040 * Math.cos(-0.32 * cry) - 0.150 * Math.sin(-0.32 * cry)), 0.150 - (0.040 * Math.sin(-0.32 * cry) + 0.150 * Math.cos(-0.32 * cry)), 0);
