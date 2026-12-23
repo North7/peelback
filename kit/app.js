@@ -393,10 +393,10 @@ ${
     groundMat.uniforms.uG.value.copy(DAY.ground).lerp(NIGHT.ground, n);
     groundMat.uniforms.uL.value.copy(DAY.line).lerp(NIGHT.line, n);
     groundMat.uniforms.uBg.value.copy(scene.background);
-    sun.intensity = 2.2 + (0.32 - 2.2) * n;
+    sun.intensity = THREE.MathUtils.lerp(V.sun.intensity ?? 2.2, 0.32, n);
     sun.color.copy(NIGHT.white).lerp(NIGHT.moon, n);
-    hemi.intensity = 0.55 + (0.07 - 0.55) * n;
-    scene.environmentIntensity = 0.75 + (0.09 - 0.75) * n;
+    hemi.intensity = THREE.MathUtils.lerp(V.sun.fill ?? 0.55, 0.07, n);
+    scene.environmentIntensity = THREE.MathUtils.lerp(V.sun.env ?? 0.75, 0.09, n);
     // 白天只讓很亮的燈發光暈（白色烤漆在太陽下也很亮，門檻要高）；晚上門檻降低、光暈變強
     bloom.strength = 0.9 * n; // 白天不要光暈（車漆反光會暈開成一大片），晚上才讓燈發光
     bloom.enabled = n > 0.01;

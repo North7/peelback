@@ -233,7 +233,10 @@ const leafM = () => {
       float bark(vec3 p){ return 0.5 + 0.25 * sin(p.x * 1.7 + 2.0 * sin(p.y * 0.9)) + 0.25 * sin(p.z * 1.9 + 2.0 * sin(p.y * 1.3 + 1.0)); }
       uniform sampler2D uLeaf;
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        if (vL.z < 0.99) diffuseColor.rgb *= 0.80 + 0.36 * bark(vPos);
+        if (vL.z < 0.99) {
+          float ridge = bark(vPos * 6.0 + 1.8 * bark(vPos * 2.0));
+          diffuseColor.rgb *= (.67 + .66 * bark(vPos)) * (.78 + .44 * ridge);
+        }
         else {
           float ty = floor(vL.z), sd = floor(fract(vL.z) * 4.4);
           vec4 lf = texture2D(uLeaf, (vec2(clamp(vL.x + 0.5, 0.012, 0.988), clamp(vL.y, 0.012, 0.988)) + vec2(sd, ty - 1.0)) / vec2(4.0, 3.0));
@@ -243,6 +246,11 @@ const leafM = () => {
           if (diffuseColor.a < 0.35) discard;
           diffuseColor.rgb *= 0.74 + 0.52 * id;
         }`)
+        .replace('#include <opaque_fragment>', `
+          // 遠處樹叢降低對比，讓動物的輪廓和背景分開。
+          float haze = smoothstep(5.0, 35.0, vViewPosition.z);
+          outgoingLight = mix(outgoingLight, mix(vec3(.011,.019,.029),vec3(.35,.41,.41),uDay), haze*.25);
+          #include <opaque_fragment>`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vL.z > 0.99) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.24, 0.06) * directLit;`)
         .replace('void main() {', 'uniform float uDay; void main() { float directLit = uDay;')
@@ -373,7 +381,7 @@ export function makeFlyers() {
   const m = new THREE.ShaderMaterial({
     transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: {uK: {value: 1}, uC: {value: new THREE.Color('#5c5a55')}, uF: {value: 0}},
     vertexShader: 'uniform float uF; void main(){ vec3 p = position; float a = abs(p.z); p.y += a * (0.10 + 0.34 * uF) - 0.16 * a * a * uF; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
-    fragmentShader: 'uniform float uK; uniform vec3 uC; void main(){ gl_FragColor = vec4(uC, uK); \n#include <colorspace_fragment>\n }',
+    fragmentShader: 'uniform float uK; uniform vec3 uC; void main(){ gl_FragColor = vec4(uC, uK);\n#include <colorspace_fragment>\n }',
   });
   const L = [0, 1, 2].map((i) => { const x = new THREE.Mesh(geo, m.clone()); x.userData.noAO = true; x.raycast = () => {}; x.frustumCulled = false; x.renderOrder = -3; x.scale.setScalar(2.4 - i * 0.5); g.add(x); return x; });
   g.userData.update = (t, k, dark) => {
@@ -463,8 +471,8 @@ export function makePlace() {
       nest.visible = nk > 0.01;
       if (nest.visible) nest.scale.setScalar(nk);
       const moved = Math.abs((last.x ?? 1e9) - cam.x) + Math.abs((last.z ?? 1e9) - cam.z) + Math.abs((last.tx ?? 0) - tar.x) + Math.abs((last.tz ?? 0) - tar.z);
-      if (!now.visible || (last.k === k && last.walk === walk && moved < 0.02)) return;
-      Object.assign(last, {k, walk, x: cam.x, z: cam.z, tx: tar.x, tz: tar.z});
+      if (!now.visible || (last.k === k && last.nk === nk && last.walk === walk && moved < 0.02)) return;
+      Object.assign(last, {k, nk, walk, x: cam.x, z: cam.z, tx: tar.x, tz: tar.z});
       const dx = tar.x - cam.x, dz = tar.z - cam.z, d2 = dx * dx + dz * dz || 1, d1 = Math.sqrt(d2), low = 1 + Math.max(0, cam.y);
       for (const {m, items, src} of now.userData.sets) {
         const a = m.instanceMatrix.array;
@@ -475,6 +483,8 @@ export function makePlace() {
           const dist = Math.hypot(px, pz), wide = p.tall * 0.35;
           let s = k * (1 - ss(Math.abs(x), SPAN / 2 - 7, SPAN / 2 - 1)) * ss(dist, 1.2 + wide, 3.0 + wide * 1.6);
           if (p.tall > 0.8 && along < 1) s *= Math.max(ss(along, 0.86, 1.0), ss(side, 4.6 + wide, 7.5 + wide), 1 - ss(p.tall, 0.8, 1.4));
+          // 鏡頭靠近寶寶時，矮蕨也足以遮住整隻，讓巢前的植物退開。
+          if (nk > 0 && along > 0 && along < 1.15) s *= 1 - nk * (1 - ss(side, 1.05 + wide, 1.85 + wide));
           s = Math.max(s, 0.0001);
           const c = Math.cos(p.r), n = Math.sin(p.r), o = i * 16, w = p.sx * s, h = p.s * s;
           a[o] = c * w; a[o + 1] = 0; a[o + 2] = -n * w; a[o + 4] = 0; a[o + 5] = h; a[o + 6] = 0; a[o + 8] = n * w; a[o + 9] = 0; a[o + 10] = c * w; a[o + 12] = x; a[o + 13] = (p.y || 0) * s; a[o + 14] = p.z; a[o + 15] = 1;

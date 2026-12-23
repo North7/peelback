@@ -70,7 +70,8 @@ node tools/shot.mjs "$PWD/dist/peelback.html#plane" "$PWD/shots/x.png" 1366 1024
 
 Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 - 六種恐龍：全部用程式算出來的，沒有用別人的模型。骨架比例照博物館骨架照片和論文，顏色、叫聲、動作是推想的（頁面上有寫）。
-  `node tools/dino_build.mjs [種類…]` → `dino/sk/<種類>.bin`（每種 1–2 秒；形狀在 `tools/dino/kinds.mjs`，骨頭和內臟在 `tools/dino/bones.mjs`）
+  `node tools/dino_build.mjs [種類…]` → `dino/sk/<種類>.bin`（每種數秒，身形在 `tools/dino/kinds.mjs`，骨頭和內臟在 `tools/dino/bones.mjs`）
+  `tools/dino/face.mjs` 依各種頭骨的比例塑出吻部、眉脊、眼窩和上下顎。眼瞼、嘴唇等軟組織與虹膜顏色是推想。改外型時，用相同鏡位比對六種的全身輪廓、正面和斜側面，再拉近看眼皮有沒有貼合、張嘴和閉嘴時牙齒有沒有穿出嘴唇。
 
 ## 資料來源
 
