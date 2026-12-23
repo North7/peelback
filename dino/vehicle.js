@@ -69,7 +69,7 @@ const V = {
     'heart', 'stomach', 'lungs', 'gut', 'brain', 'liver', 'airSacs', 'windpipe', 'gullet'],
   XRAY_K: {head: 1, eyes: 0.6, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, horns: 0.55, frill: 0.8, plates: 0.6, spikes: 0.5, feathers: 0.85, armor: 0.9, club: 0.6, sickle: 0.2, baby: 0,
     backMuscle: 0.93, tailMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93},
-  sun: {pos: [4, 13, -5], ext: 8.5, intensity: 3.1, fill: 0.32, env: 0.47},
+  sun: {pos: [8, 11, -4], ext: 8.5, intensity: 3.52, fill: 0.30, env: 0.57},
   ao: 0.16,
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
@@ -101,8 +101,8 @@ const V = {
     // ---- 晚上：月光；地獄溪有螢火蟲（白堊紀的琥珀裡找得到） ----
     const moon = new THREE.DirectionalLight('#b9cdf5', 0);
     moon.position.set(6, 6, -6);
-    const rim = new THREE.DirectionalLight('#7f9fe0', 0);
-    rim.position.set(-6, 5, 7);
+    const rim = new THREE.DirectionalLight('#a8c3ed', 0);
+    rim.position.set(-5, 4, 8);
     scene.add(moon, rim);
     const NF = 46, ffp = new Float32Array(NF * 3), ffs = new Float32Array(NF);
     let seed = 7;
@@ -663,7 +663,7 @@ const V = {
         ctx.shadeMat.opacity *= 1 + 1.3 * vis;
         moon.intensity = 4.2 * night;
         setDay(1 - night);
-        rim.intensity = 0.68 + 0.22 * night;
+        rim.intensity = 1.46 - 0.72 * night;
         place.update((1 - clamp01(ex * 6)) * (F.tall ? 0 : 1) * F.ground, F.nest * flat * F.ground, F.wx, ctx.camera.position, ctx.controls.target, wob ? F.t : 0);
         env.update({k: vis, night, t: wob ? F.t : 0, camera: ctx.camera, dolly: F.mo ? model.root.scale.x : 1, sun: sunDir, walk: F.wx});
         prints.update(F.wx, dt, env.u.uK.value * F.ground * 0.62, printC.set(PRINT[K.land]).lerp(printN, night));

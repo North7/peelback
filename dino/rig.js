@@ -16,7 +16,7 @@ export const pose0 = () => ({
   ny: 0, np: 0, hy: 0, hp: 0, hr: 0, jaw: 0, // 脖子左右／上下、頭左右／上下／歪、嘴巴張開
   ty: 0, tp: 0, wave: 0, wp: 0, // 尾巴左右／上下、甩的幅度和相位
   arm: 0, elbow: 0, hand: 0, claw: 0, bulge: 0, breath: 0,
-  legs: LEGS.map(() => ({x: 0, y: 0, z: 0, m: 0, t: 0})), // 腳掌的位移、蹠骨和腳趾翹多少
+  legs: LEGS.map(() => ({x: 0, y: 0, z: 0, m: 0, t: 0, load: 0, drive: 0, swing: 0, plant: 0})),
 });
 
 export class Rig {
@@ -110,6 +110,7 @@ export class Rig {
     }
     // 鐮刀爪：跟著腳掌，另外可以翹
     for (const [i, p] of [[34, 20], [35, 24]]) this.child(p, i, 0, P.claw);
+    this.flex?.(P.legs, this);
   }
   /** 腳掌平常踩在哪（照身體不動時的屁股、肩膀往下），身體前後晃的時候腳不跟著動 */
   fx(h, fore) {

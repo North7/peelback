@@ -29,13 +29,15 @@ export function footAt(p, G, H, out) {
     out.x = s * (0.5 - u);
     out.y = 0;
     out.m = (0.10 * (1 - u) - 0.50 * sm((u - 0.45) / 0.55) - 0.08 * u) * G.m;
-    out.t = 0.16 * (1 - sm(u / 0.14)) * G.m;
+    out.t = 0.048 * (1 - sm(u / 0.14)) * G.m;
   } else {
-    const v = (p - G.duty) / (1 - G.duty), h = Math.sin(Math.PI * v ** 0.85);
-    out.x = s * (sm(v) - 0.5);
+    const v = (p - G.duty) / (1 - G.duty);
+    // 前擺和踩地交界處的水平速度相同。離地後先收腳，落地前伸直，垂直速度收回零。
+    const h = 16 * v*v * (1-v)*(1-v) * (1.24 - .48*v);
+    out.x = s * (sm(v) - 0.5 + (sm(v)-v) * (1-G.duty)/G.duty);
     out.y = G.lift * H * h;
     out.m = (-0.58 * (1 - sm(v * 1.25)) - 0.35 * h * (1 - v) + 0.10 * sm(v)) * G.m;
-    out.t = (-0.75 * Math.sin(Math.PI * c01(v * 1.35)) + 0.16 * sm((v - 0.7) / 0.3)) * G.m;
+    out.t = (-0.60 * sm((v-.06)/.37) * sm((.79-v)/.36) + 0.048 * sm((v - 0.7) / 0.3)) * G.m;
   }
   return out;
 }
@@ -45,8 +47,15 @@ export function walkAt(P, ph, G, H, w, free, lead) {
   const W = 2 * Math.PI, off = phases(free), mid = G.duty / 2;
   for (let k = 0; k < 4; k++) {
     if (free && k % 2) continue;
-    footAt((((ph + off[k]) % 1) + 1) % 1, G, H, F);
+    const p = ((ph + off[k]) % 1 + 1) % 1;
+    footAt(p, G, H, F);
     const L = P.legs[k];
+    // 承重、後蹬和回收各有自己的峰值，腳掌離地後小腿仍短暫出力。
+    const u = p / G.duty, v = (p-G.duty)/(1-G.duty);
+    L.load = w * sm(u/.21) * sm((1-u)/.36) * (.74 + .26 * hit(u,.24,.24,.39));
+    L.drive = w * hit(p, G.duty*.79, G.duty*.54, G.duty*.21+(1-G.duty)*.17);
+    L.swing = w * hit(v,.43,.51,.55);
+    L.plant = w * hit(u,.12,.12,.28);
     L.x += F.x * w; L.y += F.y * w; L.m += F.m * w * (k % 2 ? -0.35 : 1); L.t += F.t * w * (k % 2 ? 0.7 : 1);
     if (free) L.z -= Math.sign(k < 2 ? 1 : -1) * 0.05 * H * w; // 兩隻腳的走路時腳往中間踩
   }
@@ -55,6 +64,10 @@ export function walkAt(P, ph, G, H, w, free, lead) {
   P.roll += G.roll * c * w * (free ? -0.6 : 0.8);
   P.yaw += G.yaw * Math.cos(W * (ph - 0.02)) * w;
   P.y += (G.bob * (free ? 1 : 0.6) * c2 - (free ? 0.045 : 0.02)) * H * w;
+  // 重心跟著落地腳下沉，胸腔和骨盆錯開，讓前後腳各自吸收衝擊。
+  const rear = P.legs[0].plant + P.legs[2].plant, front = P.legs[1].plant + P.legs[3].plant;
+  P.y -= H * ((free ? .012 : .008) * rear + (G === GAIT.brachio ? .011*w : 0));
+  P.bp += free ? .012*rear : .012*rear - .019*front;
   P.pitch += (free ? -0.025 : 0) * w + 0.012 * c2 * w;
   P.by -= G.yaw * 1.3 * Math.cos(W * (ph - 0.02)) * w;
   P.ny -= G.yaw * 0.5 * Math.cos(W * (ph - 0.08)) * w;
