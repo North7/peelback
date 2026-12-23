@@ -2,41 +2,68 @@
 import * as THREE from 'three';
 import {furry} from '../penguin/fur.js';
 
+// 可平鋪的高度場。鱗片用不等大的圓頂，皮褶用拉長的多層噪聲，兩者的走向分開控制。
+// RG 保存坡度，B 保存高度，A 保存角質色差或細粒。縮小時讓 mipmap 一起濾掉微小凹凸。
 const N = 512;
-/** 可以拼接的鱗片／皺褶：紅綠＝凹凸的方向、藍＝高低、透明度＝每一片深淺不同 */
-function cells(n, kind, seed) {
-  let r = seed;
-  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-  const P = Array.from({length: n * n}, () => [rnd(), rnd(), rnd()]), H = new Float32Array(N * N), I = new Uint8Array(N * N);
-  const G = 8, wn = Array.from({length: G * G * 2}, rnd), wob = (x, y, o) => { // 可以拼接的大塊起伏，讓鱗片不要排得太整齊
-    const u = x * G, v = y * G, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, s = f * f * (3 - 2 * f), t = g * g * (3 - 2 * g), at = (a, b) => wn[(((b % G) + G) % G) * G + (((a % G) + G) % G) + o * G * G];
-    return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t - 0.5;
-  };
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const X = x / N, Y = y / N, u = (X + wob(X, Y, 0) * 0.06) * n, v = (Y + wob(X, Y, 1) * 0.06) * n, i = Math.floor(u), j = Math.floor(v);
-    let a = 9, b = 9, id = 0;
-    for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) {
-      const c = P[(((j + q) % n + n) % n) * n + (((i + p) % n + n) % n)], w = kind === 'scale' ? 0.62 + 0.55 * c[2] : 1, d = Math.hypot(i + p + 0.12 + 0.76 * c[0] - u, j + q + 0.12 + 0.76 * c[1] - v) / w;
-      if (d < a) (b = a), (a = d), (id = c[2]); else if (d < b) b = d;
+function relief(scales, seed) {
+  let r=seed;
+  const rnd=()=> (r=r*16807%2147483647)/2147483647;
+  const noise=Float32Array.from({length:N*N},rnd);
+  const fade=x=>x*x*(3-2*x);
+  const mix=(a,b,t)=>a+(b-a)*t;
+  function sample(x,y,w,h=w) {
+    const u=x*w, v=y*h, i=Math.floor(u), j=Math.floor(v);
+    const a=(i+w)%w,b=(a+1)%w,c=(j+h)%h*N,d=(j+1+h)%h*N;
+    return mix(mix(noise[a+c],noise[b+c],fade(u-i)),mix(noise[a+d],noise[b+d],fade(u-i)),fade(v-j))-.5;
+  }
+  const n=19, sites=Array.from({length:n*n},()=>[.09+.82*rnd(),.09+.82*rnd(),.72+.45*rnd(),rnd()]);
+  const H=new Float32Array(N*N), D=new Uint8Array(N*N*4);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const X=x/N,Y=y/N,k=y*N+x;
+    const grain=sample(X,Y,186), pits=noise[k]-.5, fine=sample(X,Y,67);
+    let height, tone;
+    if(scales){
+      const u=n*(X+.029*sample(X,Y,9)+.005*sample(X,Y,36)+.0015*grain);
+      const v=n*(Y+.031*sample(Y,X,8)+.006*sample(Y,X,32)+.0015*fine);
+      const i=Math.floor(u), j=Math.floor(v);
+      let a=9,b=9,id=0;
+      for(let q=-1;q<=1;q++)for(let p=-1;p<=1;p++){
+        const c=sites[((j+q+n)%n)*n+(i+p+n)%n];
+        const dx=i+p+c[0]-u,dy=j+q+c[1]-v;
+        const dist=(dx*dx+dy*dy)/(c[2]*c[2]);
+        if(dist<a){ b=a; a=dist; id=c[3]; } else if(dist<b)b=dist;
+      }
+      const gap=Math.sqrt(b)-Math.sqrt(a);
+      const crown=1-Math.exp(-gap*(6+5*id));
+      const rim=Math.exp(-110*(gap-.14)*(gap-.14));
+      height=.10+(.57+.21*id)*crown*(1-.62*a)+.074*rim+.135*fine+.093*grain+.042*pits;
+      tone=id*.75+.125+.19*grain+.12*pits;
+    }else{
+      // 彎曲的深摺、分岔的小摺和表層顆粒，讓溝槽能在中途消失。
+      const u=X+.076*sample(X,Y,4)+.022*sample(Y,X,12)+.006*fine+.0017*grain;
+      const v=Y+.031*sample(Y,X,7);
+      const broad=sample(u,v,11,3), narrow=sample(u+.013*broad,v,33,7);
+      const cut=Math.exp(-Math.abs(broad)*17)*(.71+.68*sample(X,Y,7));
+      const line=Math.exp(-Math.abs(narrow)*23);
+      height=.67-.51*cut-.21*line+.33*broad+.13*narrow+.095*fine+.052*grain+.019*pits;
+      tone=.5+.47*sample(X,Y,26)+.55*grain+.35*pits;
     }
-    const e = b - a, s = Math.min(1, Math.max(0, e / 0.34));
-    // 鱗片：圓圓鼓鼓的一顆，中間淺淺的溝；皺褶：一塊一塊像大象皮，溝又細又深
-    H[y * N + x] = kind === 'scale' ? Math.pow(s * s * (3 - 2 * s), 0.7) * (1 - 0.28 * a * a) * (0.80 + 0.20 * id) : 1 - Math.exp(-e * 9) * 0 - Math.pow(1 - Math.min(1, e / 0.22), 2) * 0.9 - 0.22 * a;
-    I[y * N + x] = id * 255;
+    H[k]=Math.min(1,Math.max(0,height));
+    D[k*4+3]=Math.min(255,Math.max(0,tone*255));
   }
-  const D = new Uint8Array(N * N * 4), h = (x, y) => H[((y + N) % N) * N + ((x + N) % N)], k = kind === 'scale' ? 3.2 : 3.6;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const o = (y * N + x) * 4;
-    D[o] = Math.min(255, Math.max(0, 128 + (h(x - 1, y) - h(x + 1, y)) * k * 127)); D[o + 1] = Math.min(255, Math.max(0, 128 + (h(x, y - 1) - h(x, y + 1)) * k * 127));
-    D[o + 2] = Math.min(255, Math.max(0, h(x, y) * 255)); D[o + 3] = I[y * N + x];
+  for(let i=0;i<H.length;i++){
+    const row=i-(i%N), left=row+(i+N-1)%N, right=row+(i+1)%N;
+    const dx=H[left]-H[right],dy=H[(i+H.length-N)%H.length]-H[(i+N)%H.length];
+    const s=126/Math.sqrt(.17+dx*dx+dy*dy);
+    D[4*i]=Math.round(128+dx*s); D[4*i+1]=Math.round(128+dy*s); D[4*i+2]=255*H[i];
   }
-  const t = new THREE.DataTexture(D, N, N);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
+  const t=new THREE.DataTexture(D,N,N);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter;
+  t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;
+  t.anisotropy=4;
+  t.needsUpdate=true;
   return t;
 }
 
@@ -47,11 +74,11 @@ export const U = {
   uMix: {value: 0.2}, // 0 鱗片、1 皺褶
   uBump: {value: 1}, uBig: {value: 0.5}, // 凹凸多明顯、大鱗片占幾成
   uIris: {value: new THREE.Color('#c98a2b')}, uLid: {value: new THREE.Color('#6b523c')}, uBlink: {value: 0}, uGaze: {value: new THREE.Vector2()},
-  uSoft: {value: 1}, uFace: {value: new THREE.Vector3(90, 91, 2)}, uBeak: {value: new THREE.Vector3(90, 0, 0)}, // 臉從哪裡到哪裡，鱗片慢慢變小
+  uFace: {value: new THREE.Vector3(90, 91, 2)}, uBeak: {value: new THREE.Vector3(90, 0, 0)}, // 臉從哪裡到哪裡，鱗片慢慢變小
 };
 export function textures() {
-  U.uScales.value ||= cells(17, 'scale', 11);
-  U.uFolds.value ||= cells(9, 'fold', 29);
+  U.uScales.value ||= relief(true, 11);
+  U.uFolds.value ||= relief(false, 29);
 }
 
 const patch = (m, key, {vert = '', vbegin = '', frag = '', color = '', normal = '', rough = '', uni = {}, end = ''}) => {
@@ -79,7 +106,7 @@ const TRI = {
       mat3 sk3 = normalMatrix;
     #endif
     vAx = sk3[0]; vAy = sk3[1]; vAz = sk3[2];`,
-  frag: `varying vec3 vR, vRn, vAx, vAy, vAz; uniform sampler2D uScales, uFolds; uniform float uTile, uMix, uBump, uBig, uSoft; uniform vec3 uFace, uBeak; float beakK;
+  frag: `varying vec3 vR, vRn, vAx, vAy, vAz; uniform sampler2D uScales, uFolds; uniform float uTile, uMix, uBump, uBig; uniform vec3 uFace, uBeak; float beakK, skinRough;
     vec4 T3(sampler2D t, vec3 p, vec3 w, out vec3 g){
       vec4 x = texture2D(t, p.zy), y = texture2D(t, p.xz), z = texture2D(t, p.xy);
       g = vec3(0.0, x.y - 0.502, x.x - 0.502) * w.x + vec3(y.x - 0.502, 0.0, y.y - 0.502) * w.y + vec3(z.x - 0.502, z.y - 0.502, 0.0) * w.z;
@@ -90,39 +117,82 @@ const TRI = {
     float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hn(i), hn(i + vec3(1,0,0)), f.x), mix(hn(i + vec3(0,1,0)), hn(i + vec3(1,1,0)), f.x), f.y), mix(mix(hn(i + vec3(0,0,1)), hn(i + vec3(1,0,1)), f.x), mix(hn(i + vec3(0,1,1)), hn(i + vec3(1,1,1)), f.x), f.y), f.z); }`,
 };
 const SKIN = (k) => `{
-    vec3 w = pow(abs(normalize(vRn)), vec3(5.0)); w /= w.x + w.y + w.z;
-    vec3 g1, g2, g3, p = vR / uTile;
-    // 大面積的色斑和鱗片用不同的尺度，近看才會看得到細粒。
-    float mottle = vn3(p * 2.4 + vec3(.3, 1.7, 2.4));
-    p += .043 * vec3(mottle, vn3(p * 3.4), vn3(p * 2.7 + 9.0));
-    float face = smoothstep(uFace.x, uFace.y, vR.x), tiny = smoothstep(0.5, 1.0, face); // 臉上的鱗片細很多
-    vec4 a = T3(uScales, p * 1.65, w, g1), b = T3(uScales, p * (face > 0.5 ? uFace.z : 0.73) + 0.37, w, g2), f = T3(uFolds, p * 0.62 + 0.11, w, g3);
-    float patchy = smoothstep(0.35, 0.72, vn3(vR * 1.7 + 4.0)) * uBig * (1.0 - smoothstep(0.0, 0.5, face)) + tiny * (.31 + .64 * smoothstep(.23,.72,mottle)), fold = clamp(uMix + (vn3(vR * 1.1 + 9.0) - 0.5) * 0.35 * step(0.02, uMix), 0.0, 1.0) * (1.0 - 0.8 * face);
-    vec3 gs = mix(g1, g2 * 1.10, patchy); float hs = mix(a.z, b.z, patchy);
-    gSkin = mix(gs, g3 * 1.5 + g1 * 0.30, fold); hSkin = mix(hs, f.z * 0.8 + a.z * 0.2, fold); idSkin = mix(mix(a.w, b.w, patchy), f.w * 0.5 + 0.25, fold);
-    beakK = smoothstep(-0.02, 0.03, dot(vR.xy, vec2(cos(uBeak.y), sin(uBeak.y))) - uBeak.x) * step(0.001, uBeak.z); // 角質喙：沒有鱗片，光滑、有直的細紋
-    gSkin *= 1.0 - 0.93 * beakK; hSkin = mix(hSkin, 0.78, beakK); idSkin = mix(idSkin, 0.5, beakK);
-    float k = ${k.toFixed(2)};
-    diffuseColor.rgb *= mix(1.0, (0.52 + 0.62 * hSkin) * (0.86 + 0.28 * idSkin), k);
-    float pores = vn3(p * 126.0);
-    float speck = vn3(p * 17.0 + 3.5 * mottle);
-    float freckle = smoothstep(.62,.88,speck) * smoothstep(.29,.70,mottle);
-    diffuseColor.rgb *= 1.0 - .36 * freckle * (1.0-smoothstep(.022,.095,length(fwidth(p))));
-    float fine = 1.0 - smoothstep(.004,.022,length(fwidth(p)));
-    diffuseColor.rgb *= (.66 + .67 * mottle) * (1.0 + fine * .38 * (pores - .5));
-    diffuseColor.rgb *= mix(vec3(.96,.90,.83),vec3(1.05,1.08,1.12),vn3(p * 6.5));
-    float stria = vn3(vR * vec3(152.,18.,148.));
-    diffuseColor.rgb *= 1.0 + beakK * (.52 * stria - .26);
+    vec3 n = normalize(vRn);
+    vec3 w = pow(abs(n),vec3(6.0)); w /= w.x+w.y+w.z;
+    vec3 p = vR / uTile;
+    float face = smoothstep(uFace.x,uFace.y,vR.x);
+    float mottle = vn3(p * 1.75 + vec3(.3,1.7,2.4)), broken = vn3(p * 5.1);
+    float grain = vn3(p * 12.7 + 2.3*mottle);
+    vec3 warp = vec3(mottle,broken,vn3(p*2.8+9.0))-.5;
+    p += vec3(.10,.036,.076)*warp + .012*grain;
+    float strain = ${k===1 ? 'vStrain' : '0.0'};
+    float joint = smoothstep(.02,.65,abs(strain));
+    float soft = clamp(.18 + uMix + .45*(mottle-.5) + joint*.38,0.,1.)*(1.-.74*face);
+    vec3 g1,g2,g3,g4;
+    // 頸、肩和腹側的方向不同。小圓鱗之間穿插較大的角質片。
+    vec3 q=p;
+    q.x+=.23*sin(1.97*p.y+.62*p.x)+.055*sin(3.6*p.z);
+    q.y+=.17*cos(1.5*p.x-1.7*p.z);
+    vec4 a=T3(uScales,p*vec3(2.28,2.66,2.40),w,g1);
+    vec4 b=T3(uScales,q*vec3(1.04,1.31,1.22)+.37,w,g2);
+    vec4 f=T3(uFolds,q*vec3(.62,.72,.73)+.11,w,g3);
+    vec4 small=T3(uScales,p*max(4.6,uFace.z*.75)+.24,w,g4);
+    float islands=smoothstep(.50,.73,.62*broken+.38*mottle+.22*(b.a-.5)+.24*(uBig-.4));
+    float big=islands*(1.-face*.77)*(1.-soft*.52);
+    float tiny=smoothstep(.40,.82,.59*face+.24*soft+.45*grain);
+    vec4 scales=mix(mix(a,b,big),small,tiny);
+    vec3 grad=mix(mix(g1,g2*1.18,big),g4,tiny);
+    float wrinkle=(.36+1.62*soft)*clamp(1.+1.1*strain,.34,2.);
+    float furrow=max(.0,.67-f.z)*wrinkle;
+    // 鱗片之下還有沿拉力方向的長褶。角度隨位置緩變，屈曲時在褶谷加深陰影。
+    float ang=.45*sin(vR.x*3.1+1.4*vR.y);
+    float track=p.x+.27*sin(2.2*p.y+.8*p.x)+.16*warp.z+.18*ang;
+    float arc=track*27.+1.05*sin(15.*track)+1.4*broken+.84*grain;
+    float flex=(.105+soft*.32+max(0.,strain)*.88)*(1.-face*.94)
+      *smoothstep(.29,.71,mottle+.34*(broken-.5))*(1.-smoothstep(.16,1.45,fwidth(arc)));
+    float line=exp(-3.9*(1.+cos(arc)));
+    furrow+=flex*.62*line;
+    gSkin=grad*(1.38-.35*soft) + g3*wrinkle + g4*.51;
+    gSkin+=vec3(1.,.60*cos(2.2*p.y+.8*p.x),0.)*(1.76*flex*line*sin(arc));
+    hSkin=clamp(scales.z-.5*furrow,0.,1.); idSkin=scales.a;
+    beakK=smoothstep(-.02,.03,dot(vR.xy,vec2(cos(uBeak.y),sin(uBeak.y)))-uBeak.x)*step(.001,uBeak.z);
+    gSkin*=1.-.95*beakK;
+    hSkin=mix(hSkin,.72,beakK); idSkin=mix(idSkin,.5,beakK);
+    // 色素和砂塵跨過鱗片，細節在小於像素前淡出，避免移動時閃爍。
+    float px=length(fwidth(p));
+    float fine=1.-smoothstep(.005,.035,px);
+    float pigment=vn3(p*.83+warp*.30+1.6);
+    float spots=smoothstep(.60,.79,grain+.26*(mottle-.5)+.18*(f.w-.5));
+    float k=${k.toFixed(2)}*(1.-beakK);
+    float shade=(.60+.81*hSkin)*(1.+.36*(idSkin-.5))*(1.-.57*min(furrow,.85));
+    shade*=1.+.45*(mottle-.5)+.23*(broken-.5)+.40*(pigment-.5);
+    shade*=1.+.23*(grain-.5)-.25*spots*(1.-smoothstep(.03,.12,px))+.40*fine*(f.a-.5);
+    vec3 tint=mix(vec3(.89,.82,.76),vec3(1.11,1.16,1.25),.6*pigment+.4*broken);
+    diffuseColor.rgb*=mix(vec3(1.),tint*shade,k);
+    float dust=(1.-smoothstep(.07,.64,vR.y))*(.15+.5*mottle+.23*grain);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.126,.077),dust*.47*k);
+    float stria=vn3(vR*vec3(152.,18.,148.));
+    diffuseColor.rgb*=1.+beakK*(.52*stria-.26);
+    skinRough=mix(clamp(.86-.38*hSkin+.19*(f.a-.5)+.13*(mottle-.5)+.14*dust,.46,.98),.54,beakK);
   }`;
-const BUMP = (k) => `{ vec3 g = gSkin - vRn * dot(gSkin, vRn); normal = normalize(normal + (vAx * g.x + vAy * g.y + vAz * g.z) * uBump * ${k.toFixed(2)}); }`;
-const uS = {uScales: U.uScales, uFolds: U.uFolds, uTile: U.uTile, uMix: U.uMix, uBump: U.uBump, uBig: U.uBig, uSoft: U.uSoft, uFace: U.uFace, uBeak: U.uBeak};
+const BUMP = (k) => `{
+    vec3 restN=normalize(vRn);
+    vec3 g=gSkin-restN*dot(gSkin,restN);
+    vec3 delta=vAx*g.x+vAy*g.y+vAz*g.z;
+    normal=normalize(normal+(delta-normal*dot(normal,delta))*uBump*${k.toFixed(2)});
+  }`;
+const uS = {uScales: U.uScales, uFolds: U.uFolds, uTile: U.uTile, uMix: U.uMix, uBump: U.uBump, uBig: U.uBig, uFace: U.uFace, uBeak: U.uBeak};
 
 export function materials() {
   textures();
   const tri = (key, m, col, bump, rough, extra = {}) => patch(m, key, {...TRI, uni: uS, color: SKIN(col), normal: BUMP(bump), rough, ...extra});
   const M = {
     // 皮膚：溝裡比較粗，鱗片頂端有一點點油光
-    skin: tri('skin', std({roughness: 0.82}), 1, 1.02, 'roughnessFactor = mix(mix(0.96, 0.52 + 0.21 * idSkin, hSkin), 0.55, beakK);'),
+    skin: tri('skin', std({roughness: .82}), 1, 1.04, 'roughnessFactor = skinRough;', {
+      vert: TRI.vert + ' attribute vec3 aRest, aBindN; attribute float aStrain; varying float vStrain;',
+      vbegin: TRI.vbegin + ' vR = aRest; vRn = aBindN; vStrain = aStrain;',
+      frag: TRI.frag + ' varying float vStrain;',
+    }),
     scute: tri('scute', std({roughness: 0.75}), 0.6, 0.8, 'roughnessFactor = 0.86 - 0.24 * hSkin;'),
     plate: tri('plate', std({roughness: 0.7}), 0.55, 0.65, 'roughnessFactor = 0.84 - 0.22 * hSkin;'),
     horn: patch(std({roughness: 0.42}), 'horn', {...TRI, uni: uS, color: 'float gr = .54 * vn3(vR * 22.0) + .46 * vn3(vR * vec3(94.,81.,163.)); diffuseColor.rgb *= 0.57 + 0.75 * gr;', rough: 'roughnessFactor = 0.36 + 0.26 * gr;'}),

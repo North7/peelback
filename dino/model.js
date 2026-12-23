@@ -5,6 +5,7 @@ import {loadBins} from '../kit/load.js';
 import {openBin} from './bin.js';
 import {Rig, pose0} from './rig.js';
 import {materials, fuzz, U} from './skin.js';
+import {limbMuscles, prepareTissue, tissueAttributes} from './tissue.js';
 import {KINDS, ORDER} from './kinds.js';
 import TREX from './sk/trex.bin';
 import TRIKE from './sk/trike.bin';
@@ -73,6 +74,7 @@ function coarse(P, index, h) {
 }
 function prepare(d) {
   const B = {id: d.id, d, geo: {}, A: {skin: attrs(d.skin)}, src: {}};
+  tissueAttributes(B.A.skin);
   // 背上的骨片：長在尾巴上的歸尾巴，拆開的時候才會一起走
   const bk = d.feats.find((m) => m.part === 'back' && m.mat === 'scute');
   if (bk) {
@@ -82,6 +84,10 @@ function prepare(d) {
     d.feats.push({...bk, part: 'tail', i: new Uint32Array(t)});
   }
   for (const m of [...d.feats, ...d.ins]) { B.A[m.part + '/' + m.mat] = attrs(m); B.src[m.part + '/' + m.mat] = m; }
+  for (const name of limbMuscles) {
+    const mesh = B.A[name + '/muscle'];
+    if (mesh) tissueAttributes(mesh);
+  }
   for (const [part, mat] of SLOTS) {
     const key = part + '/' + mat, A = mat === 'skin' ? B.A.skin : B.A[key], i = mat === 'skin' ? d.skin.parts[part] : B.src[key]?.i;
     if (!A) continue;
@@ -123,7 +129,7 @@ function fluff(d, A) {
   for (let i = 0; i < n; i++) lens[i] = (L[i] / 255) * 0.135;
   const all = [];
   for (const k of ['tail', 'back', 'belly', 'head', 'legs', 'arms']) { const i = d.skin.parts[k]; for (let q = 0; q < i.length; q += 3) if (L[i[q]] > 6 || L[i[q + 1]] > 6 || L[i[q + 2]] > 6) all.push(i[q], i[q + 1], i[q + 2]); }
-  return {...A, aLen: new THREE.BufferAttribute(lens, 1), aRest: A.position, index: new THREE.BufferAttribute(new Uint32Array(all), 1)};
+  return {...A, aLen: new THREE.BufferAttribute(lens, 1), index: new THREE.BufferAttribute(new Uint32Array(all), 1)};
 }
 
 const I4 = new THREE.Matrix4(), ray = new THREE.Ray(), inv = new THREE.Matrix4(), v = [0, 1, 2].map(() => new THREE.Vector3()), hitP = new THREE.Vector3();
@@ -295,9 +301,21 @@ export function buildDino() {
   const recentre = () => { for (const p of pieces) if (p.off && p.id !== 'baby') { const b = new THREE.Box3(); for (const c of p.obj.children) if (c.geometry.boundingBox && !c.geometry.boundingBox.isEmpty()) b.union(c.geometry.boundingBox); b.isEmpty() ? p.off.set(0, 0, 0) : b.getCenter(p.off); } };
   const show = (B) => { for (const s of slots) s.meshes.forEach((m, i) => (m.geometry = B.geo[s.key]?.[i] || EMPTY())); };
   let mo = null;
+  rig.flex = (legs, r) => {
+    if (mo) return;
+    cur.tissue ||= prepareTissue(cur);
+    cur.tissue(legs, r);
+  };
   const morphStart = (B) => {
-    const A = cur, n = A.d.skin.n, W = attrs({n, p: A.d.skin.p.slice(), nn: A.d.skin.nn, c: A.d.skin.c, b: A.d.skin.b, w: A.d.skin.w});
-    mo = {A, B, W, half: false, la: look(A.id), lb: look(B.id), feats: []};
+    // 變身到一半會改骨頭編號和權重，不能寫回舊種類的快取。
+    const from = cur.A.skin, to = B.A.skin;
+    const A = cur, n = A.d.skin.n, W = attrs({n, p: from.position.array.slice(), nn: A.d.skin.nn, c: A.d.skin.c, b: A.d.skin.b.slice(), w: A.d.skin.w.slice()});
+    W.aRest = W.position;
+    W.aBindN = W.normal;
+    W.aStrain = A.A.skin.aStrain;
+    B.tissue ||= prepareTissue(B);
+    B.tissue(pose0().legs, rig);
+    mo = {A, B, W, from, to, half: false, la: look(A.id), lb: look(B.id), feats: []};
     for (const s of slots) if (s.mt === 'skin') s.meshes.forEach((m, i) => (m.geometry = geoOf(W, A.geo[s.key][i].index.array)));
     // 角、牙、骨板…：舊的縮回去、新的再長出來（各自複製一份位置來動）
     for (const s of slots) if (!['skin', 'bone', 'muscle', 'organ'].includes(s.mt)) for (const [X, dir] of [[A, -1], [B, 1]]) {
@@ -311,9 +329,10 @@ export function buildDino() {
     fuzzy.visible = false;
   };
   const morphStep = (e) => {
-    const {A, B, W} = mo, a = A.d.skin, b = B.d.skin, P = W.position.array, N = W.normal.array, C = W.aCol.array, n = a.n, E = Math.round(e * 256), F = 256 - E;
-    for (let k = 0, m = n * 3; k < m; k++) P[k] = a.p[k] + (b.p[k] - a.p[k]) * e;
-    for (let k = 0, i = 0, o = 0; k < n; k++, i += 3, o += 4) for (let c = 0; c < 3; c++) (N[o + c] = (a.nn[i + c] * F + b.nn[i + c] * E) >> 8), (C[o + c] = (a.c[i + c] * F + b.c[i + c] * E) >> 8);
+    const {A, B, W, from, to} = mo, a = A.d.skin, b = B.d.skin, P = W.position.array, N = W.normal.array, C = W.aCol.array, n = a.n, E = Math.round(e * 256), F = 256 - E;
+    const src = from.position.array, dst = to.position.array;
+    for (let k = 0, m = n * 3; k < m; k++) P[k] = src[k] + (dst[k] - src[k]) * e;
+    for (let k = 0, i = 0, o = 0; k < n; k++, i += 3, o += 4) for (let c = 0; c < 3; c++) (N[o + c] = (from.normal.array[o + c] * F + to.normal.array[o + c] * E) >> 8), (C[o + c] = (a.c[i + c] * F + b.c[i + c] * E) >> 8);
     W.position.needsUpdate = W.normal.needsUpdate = W.aCol.needsUpdate = true;
     setLook(mo.la, mo.lb, e);
     for (const f of mo.feats) {
