@@ -8,10 +8,10 @@ export const hit = (t, t0, a, b) => (t < t0 ? sm((t - t0 + a) / a) : sm((t0 + b 
 // T 一個循環幾秒、s 腳踩著時往後推多遠（屁股高的幾倍）、duty 踩地占幾成、lift 抬多高、sway 左右晃、bob 上下、roll／yaw 斜和扭、
 // m 後腳跟抬多少、f 前腳離地時手腕往後彎多少、head 頭跟著點、in 腳往中間收、ph 四隻腳的先後（右後、右前、左後、左前）
 export const GAIT = {
-  bear: {T: 1.30, s: 0.88, duty: 0.63, lift: 0.17, sway: 0.075, bob: 0.028, roll: 0.055, yaw: 0.075, m: 0.8, f: 1.0, head: 0.055, in: 0.05, ph: [0, 0.25, 0.5, 0.75]},
+  bear: {T: 1.30, s: 0.82, duty: 0.63, lift: 0.17, sway: 0.075, bob: 0.028, roll: 0.055, yaw: 0.075, m: 0.8, f: 1.0, head: 0.055, in: 0.05, ph: [0, 0.25, 0.5, 0.75]},
   capy: {T: 0.86, s: 0.64, duty: 0.63, lift: 0.15, sway: 0.03, bob: 0.022, roll: 0.035, yaw: 0.04, m: 0.9, f: 0.7, head: 0.05, in: 0.02, ph: [0, 0.27, 0.5, 0.77]},
-  eleph: {T: 2.05, s: 0.80, duty: 0.70, lift: 0.095, sway: 0.045, bob: 0.018, roll: 0.03, yaw: 0.035, m: 0.42, f: 0.85, head: 0.045, in: 0.01, ph: [0, 0.24, 0.5, 0.74]},
-  chimp: {T: 1.05, s: 1.02, duty: 0.61, lift: 0.16, sway: 0.06, bob: 0.035, roll: 0.05, yaw: 0.07, m: 1.0, f: 0.55, head: 0.045, in: 0.02, ph: [0, 0.56, 0.5, 0.06]},
+  eleph: {T: 2.05, s: 0.70, duty: 0.70, lift: 0.095, sway: 0.045, bob: 0.018, roll: 0.03, yaw: 0.035, m: 0.42, f: 0.85, head: 0.045, in: 0.01, ph: [0, 0.24, 0.5, 0.74]},
+  chimp: {T: 1.05, s: 0.94, duty: 0.61, lift: 0.16, sway: 0.06, bob: 0.035, roll: 0.05, yaw: 0.07, m: 1.0, f: 0.55, head: 0.045, in: 0.02, ph: [0, 0.56, 0.5, 0.06]},
 };
 export const stride = (G) => G.s / G.duty;
 const F = {};
@@ -31,10 +31,24 @@ function footAt(p, G, H, o) {
 export function walkAt(P, ph, G, H, w, kind) {
   const W = 2 * Math.PI, mid = G.duty / 2, c = Math.cos(W * (ph - mid)), c2 = Math.cos(2 * W * (ph - mid));
   for (let k = 0; k < 4; k++) {
-    footAt((((ph + G.ph[k]) % 1) + 1) % 1, G, H, F);
+    const phase = ((ph + G.ph[k]) % 1 + 1) % 1;
+    footAt(phase, G, H, F);
     const L = P.legs[k], fore = k % 2;
+    // 腳跟先受力，再把重心送到趾端。原地停下、換種類時跟著步幅收回。
+    const stance = phase / G.duty;
+    const support = sm(stance/.17) * sm((1-stance)/.26);
+    const push = hit(stance, .82, .30, .18);
+    L.load = w * (.76 * support + .42 * push);
+    L.swing = w * F.sw;
+    L.stride = w;
+    if (fore) {
+      P.br += (k < 2 ? 1 : -1) * G.roll * .32 * support * w;
+      P.bp -= G.bob * .42 * hit(stance, .16, .16, .3) * w;
+    }
     L.x += F.x * w; L.y += F.y * w;
-    L.m += (fore ? (kind === 'eleph' ? -0.10 : F.m * 0.45) * (F.sw ? 1 : kind === 'eleph' ? 0 : 1) - 1.05 * G.f * F.sw : F.m * G.m - (kind === 'eleph' ? 0.35 * F.sw : 0.25 * F.sw)) * w;
+    const plant = kind === 'eleph' ? .16 : (fore ? .43 : G.m);
+    L.m += (F.m * plant - (fore ? .80 * G.f : .20) * F.sw) * w;
+    L.t -= F.sw * w * (kind === 'eleph' ? .12 : kind === 'chimp' && fore ? .55 : .32);
     L.z -= (k < 2 ? 1 : -1) * G.in * H * w;
   }
   P.z += G.sway * H * c * w; P.roll += G.roll * c * w; P.yaw += G.yaw * Math.cos(W * (ph - 0.02)) * w;
@@ -42,7 +56,11 @@ export function walkAt(P, ph, G, H, w, kind) {
   P.by -= G.yaw * 1.5 * Math.cos(W * (ph - 0.05)) * w; P.br -= G.roll * 1.4 * Math.cos(W * (ph - mid - 0.22)) * w; P.bp += 0.018 * Math.cos(2 * W * (ph - mid - 0.25)) * w;
   P.ny += G.yaw * 0.6 * Math.cos(W * (ph - 0.1)) * w; P.np += (G.head * Math.cos(2 * W * (ph - mid - 0.12)) - (kind === 'bear' ? 0.16 : kind === 'capy' ? 0.04 : 0)) * w; P.hp -= (G.head * 0.8 * Math.cos(2 * W * (ph - mid - 0.16)) - (kind === 'bear' ? 0.10 : 0)) * w;
   P.ty += 0.30 * Math.sin(W * ph) * w;
-  if (kind === 'eleph') { P.kw += 0.10 * w; P.kq = -W * ph + 0.6; P.ky += 0.16 * Math.sin(W * ph + 0.5) * w; P.earF += 0.05 * Math.sin(W * ph * 0.5) * w; }
+  if (kind === 'eleph') { P.kw += 0.10 * w; P.kq = -W * ph + 0.6; P.ky += 0.16 * Math.sin(W * ph + 0.5) * w; P.earF += 0.05 * Math.sin(W * ph * 0.5) * w;
+    P.kt += .16 * Math.sin(W*ph-.70) * w;
+    P.kc += (.17+.12*Math.cos(2*W*ph-.36)) * w;
+    P.earR += .064 * Math.sin(W*ph-.54)*w;
+    P.earL -= .064 * Math.sin(W*ph-.54)*w; }
 }
 
 // 每一種頭低到地上要彎多少（身體、脖子、頭），脖子能左右轉多少
@@ -83,7 +101,9 @@ export const BEST = {
   bear: {d: 6.6, hits: [5.42], f(t, s, P, R, H) {
     const cr = hit(t, 0.45, 0.4, 0.4), up = sm((t - 0.4) / 1.25) * sm((5.45 - t) / 0.75), lk = up * Math.sin((t - 1.5) * 1.7) * sm((t - 1.4) / 0.6), land = hit(t, 5.5, 0.12, 0.7), sn = up * Math.sin(t * 9) * (Math.sin(t * 2) > 0 ? 1 : 0.2);
     P.y += (-0.10 * cr + 0.10 * up - 0.10 * land) * H; P.x += (-0.10 * cr - 0.02 * up) * H; P.pitch += -0.10 * cr + 1.02 * up - 0.05 * land; P.bp += 0.38 * up; P.np += -0.40 * up; P.hp += -0.62 * up + 0.03 * sn; P.hy += 0.55 * lk; P.ny += 0.30 * lk; P.by += 0.05 * lk;
-    for (const i of [1, 3]) Object.assign(P.legs[i], {h: sm((t - 0.55) / 0.55) * sm((5.42 - t) / 0.42), hx: -0.12 + 0.03 * Math.sin(t * 1.9 + i), hy: -0.72, hz: 0.02, hm: -0.75, eo: 0.15});
+    for (const i of [1, 3]) Object.assign(P.legs[i], {h: sm((t - 0.55) / 0.55) * sm((5.42 - t) / 0.42),
+      // 前腳離地後屈腕下垂，抵銷胸腔抬起帶來的旋轉。
+      hx: -.56 + .048 * Math.sin(t * 1.9 + i), hy: -.54 + .036 * lk, hz: .11, hm: -1.40 * up - 1.04 + .07 * Math.sin(t * 2.3 + i), eo: .27});
     for (const i of [0, 2]) { P.legs[i].z += (i ? -1 : 1) * 0.10 * H * up; P.legs[i].x += 0.10 * H * up; }
   }},
   // 水豚：泡到水裡，只露出頭和背（往下沉在 vehicle.js）

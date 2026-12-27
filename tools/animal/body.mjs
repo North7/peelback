@@ -49,7 +49,13 @@ const poly = (P, x, y) => { // 多邊形的 2D 距離（裡面是負的）
 };
 const round = (P, n) => { let a = P; for (let k = 0; k < n; k++) { const o = []; for (let i = 0; i < a.length; i++) { const p = a[i], q = a[(i + 1) % a.length]; o.push([p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]); } a = o; } return a; };
 // 非洲象的耳朵：像一張非洲地圖。u 往後、v 往上
-const EAR = round([[-.06, .30], [.10, .50], [.40, .60], [.74, .55], [.98, .33], [1.02, .05], [.90, -.26], [.70, -.52], [.52, -.80], [.36, -.92], [.24, -.70], [.12, -.42], [.0, -.20], [-.08, .0]], 3);
+const EAR = round([[-.06, .30], [.10, .50], [.40, .60], [.82, .53], [1.10, .36], [1.15, .04], [1.04, -.22], [.86, -.37], [.74, -.59], [.52, -.77], [.35, -.91], [.23, -.67], [.12, -.42], [.0, -.20], [-.08, .0]], 3);
+
+// 鼻翼、鼻道和周圍的皮膚共用一張網，鼻孔底部的深度也用來決定顏色。
+export function nostril(id, x, y, z) {
+  if (id === 'capy') return Math.hypot((z - .036 - .48*(y-.554))/.0108, (y-.554)/.0064, (x-.625)/.023);
+  return Math.hypot((z - .0112 + .72*(y-.777))/.0066, (y-.777)/.0057, (x-.458)/.020);
+}
 
 export function makeShape(id) {
   const K = KINDS[id], body = new RTube(K.body, {M: 260, cap: K.bodyCap}), head = new RTube(K.head, {M: 200, tw: 4, cap: K.headCap}), jaw = K.jaw && new RTube(K.jaw, {M: 90, cap: K.jawCap}), hind = limb(K.hind), fore = limb(K.fore), trunk = K.trunk && new RTube(K.trunk.st, {M: 260, tw: 6}), tail = K.tail && new RTube(K.tail, {M: 80});
@@ -87,9 +93,40 @@ export function makeShape(id) {
   /** 耳朵上的一點：th 繞一圈的角度、r 0 中間～1 邊緣、side 1 外面（朝前）-1 背面 */
   const earAt = (th, r, side) => {
     const R = rad(th), u = ec[0] + Math.cos(th) * R * r, v = ec[1] + Math.sin(th) * R * r, edge = Math.sqrt(Math.max(0, 1 - r ** 6)); let w;
-    if (E.big) { const sc = E.scale; w = .10 * Math.sin(Math.min(u, 1) * 2.6) + .034 * Math.sin(u * 5.5 + v * 3.4) * ss(.25, .9, u) + .05 * ss(-.25, -.9, v) + .010 * Math.sin(th * 9 + 1) * ss(.8, 1, r) + side * mix(.055, .017, ss(-.05, .5, u)) * edge; return add(add(add(E.at, eU, u * sc), eV, v * sc), eN, w * sc); }
-    const m = Math.min(...E.r), rim = E.rim ? .22 * Math.exp(-(((r - .90) / .10) ** 2)) : 0;
+    if (E.big) {
+      const sc = E.scale, tip = ss(.67, 1, r);
+      // 耳根厚、外緣薄。沿耳根放射的褶、外緣反折和不規則的缺口。
+      const fold = Math.atan2(v + .18, u + .08);
+      w = .13 * Math.sin(u * 3.55) - .12 * ss(.65, 1.12, u) + .062 * ss(-.3, -.87, v);
+      w += (.013 * Math.sin(9 * fold + 3 * r) + .008 * Math.sin(18 * fold - 4 * u)) * ss(.14, .77, u);
+      w += tip * (.026 * Math.sin(th * 7 + 1) + .011 * Math.cos(th * 17)) - .067 * ss(.79, 1, r) * ss(.15, .51, v);
+      w += side * mix(.059, .014, ss(-.05, .50, u)) * edge;
+      const notch = tip * (.011 * Math.sin(23 * th) + .008 * Math.sin(37 * th));
+      return add(add(add(E.at, eU, (u + notch * Math.cos(th)) * sc), eV, (v + notch * Math.sin(th)) * sc), eN, w * sc);
+    }
+    if (id === 'chimp') {
+      // 耳輪在耳垂處收細，對耳輪向上分岔。凹下去的耳甲連同背面一起往裡推。
+      const a = u / E.r[0], b = v / E.r[1], bell = x => Math.exp(-x * x);
+      const lobe = ss(-.30, -.94, b), canal = bell((a+.23)/.31) * bell((b+.18)/.29);
+      const helix = bell((r-.87+.044*a-.04*b)/.124) * (1-.74*lobe) * ss(-.90,-.45,a);
+      const fork = bell((a-.38+.88*(b-.02)**2)/.14) * ss(-.60,-.22,b) * ss(.69,.44,b);
+      const upper = bell((b-.22+.32*a)/.103) * ss(-.58,-.24,a)*ss(.44,.23,a);
+      const tragus = bell((a+.56)/.19)*bell((b+.19)/.21);
+      const lower = bell((a-.015)/.20)*bell((b+.48)/.152);
+      w = .010*(r*r-.36) - .006*canal - .0025*lobe + .003*a;
+      w += side * E.t * edge * (.67+.25*lobe);
+      if (side > 0) w += edge * (.007*helix + .0058*fork + .004*upper + .008*tragus + .0047*lower);
+      const back = u*(1-.24*lobe+.085*b) - .003*lobe;
+      return add(add(add(E.at,eU,back),eV,v-.0025*a*a),eN,w);
+    }
+    const m = Math.min(...E.r), rim = E.rim ? .25 * Math.exp(-(((r - .90) / .10) ** 2)) : 0;
     w = m * (E.cup * (r * r * .75 - .35) + (side > 0 ? rim : 0) + (E.rim && side > 0 ? .16 * Math.exp(-(((r - .55) / .12) ** 2)) * ss(-1, .4, Math.cos(th - 2.6)) - .30 * Math.exp(-((Math.hypot(u / E.r[0] + .15, v / E.r[1] + .2) / .28) ** 2)) : 0)) + side * E.t * edge;
+    if (E.rim && side > 0) {
+      const a = u/E.r[0], b = v/E.r[1];
+      const inner = Math.hypot((a-.02)/.59,(b+.11)/.54);
+      w += edge*m*(.18*Math.exp(-(((inner-.87)/.22)**2)) - .17*Math.exp(-((inner/.41)**2))
+        + .23*Math.exp(-(((a+.52)/.24)**2+((b+.24)/.23)**2)));
+    }
     return add(add(add(E.at, eU, u), eV, v), eN, w);
   };
 
@@ -102,11 +139,29 @@ export function makeShape(id) {
       const [md, mt] = mouthD(x, y);
       if (md < .03 * U && mt > -.05) v -= .0050 * U * Math.exp(-((md / (.0032 * U)) ** 2)) * ss(-.05, .1, mt);
       const e = K.eye, d = Math.hypot(x - e[0], y - e[1], z - e[2]), r = K.eyeR; // 眼睛：周圍一圈眼皮，中間凹進去放眼球
-      if (d < r * 3) v += r * .34 * Math.exp(-(((d - r * 1.12) / (r * .34)) ** 2)) - r * .55 * Math.exp(-((d / (r * .72)) ** 2));
-      const n = K.nose;
-      if (id === 'bear') { const q = Math.hypot((x - n[0]) / 1.2, y - n[1] + .004, z - .016); v -= .016 * Math.exp(-((q / .0085) ** 2)); v += .008 * Math.exp(-(((x - n[0]) / .022) ** 2 + ((y - n[1]) / .020) ** 2 + (z / .034) ** 2)); if (z < .004 && y < n[1] - .012 && y > M.to[1]) v -= .004 * ss(.004, 0, z) * ss(-.03, 0, x - n[0]); }
-      if (id === 'capy') { const q = Math.hypot((x - n[0] - .002) / 1.2, (y - n[1]) / 1.35, z - .026); v -= .010 * Math.exp(-((q / .0062) ** 2)); if (z < .003 && y < n[1] - .02) v -= .003 * ss(.003, 0, z) * ss(-.03, 0, x - n[0]) * ss(M.to[1] - .004, M.to[1] + .004, y); }
-      if (id === 'chimp') { const q = Math.hypot(x - n[0] - .0045, (y - n[1] + .006) / .8, z - .0072); v -= .0062 * Math.exp(-((q / .0040) ** 2)); const s = Math.abs(y - .757 + (x - .47) * .3); if (x > .455) v -= .0006 * Math.exp(-((s / .003) ** 2)); }
+      if (d < r * 3.5) {
+        const dy = (y - e[1]) / r, h = Math.hypot((x - e[0]) / r, (z - e[2]) / r);
+        const rim = Math.hypot(h, dy * 1.32);
+        v += r * (.17 * Math.exp(-(((rim - 1.22) / .38) ** 2)) - .51 * Math.exp(-((rim / .82) ** 2)));
+        v += r * .22 * Math.exp(-(((dy - 1.24) / .62) ** 2 + (h / 1.7) ** 2));
+      }
+      if (id === 'bear') {
+        // 鼻背一路接到鼻革，嘴角下方保留厚實的下顎。
+        v += .013 * Math.exp(-(((x-1.302)/.044)**2 + ((y-1.132)/.041)**2 + (z/.044)**2));
+        if (x > 1.25) v -= .004 * ss(.007, 0, z) * ss(1.30, 1.34, x) * ss(1.087, 1.05, y);
+        v += .010 * Math.exp(-(((x - 1.247) / .066) ** 2 + ((y - 1.065) / .029) ** 2 + ((z - .065) / .034) ** 2));
+      }
+      if (id === 'capy') {
+        v -= .003 * ss(.005, 0, z) * ss(.59, .628, x) * ss(.544, .51, y) * ss(.458, .48, y);
+        v += .008 * Math.exp(-(((x - .570) / .049) ** 2 + ((y - .484) / .03) ** 2 + ((z - .062) / .036) ** 2));
+      }
+      if (id === 'chimp' && x > .38) {
+        // 連續眉弓和眼下隆起，鼻翼旁的溝一路收向嘴角。
+        const brow = .829 + .006 * Math.sin(z*52) - .011 * (z/.062) ** 3;
+        v += .006 * Math.exp(-(((y - brow) / .010) ** 2 + ((x - .426) / .022) ** 2)) * ss(.071, .044, z);
+        v -= .007 * Math.exp(-(((z - .027 - (.78 - y) * .45) / .006) ** 2 + ((y - .764) / .028) ** 2)) * ss(.42, .453, x);
+        v += .003 * Math.exp(-(((x - .464) / .024) ** 2 + ((y - .748) / .017) ** 2));
+      }
     }
     if (id === 'eleph') {
       if (y < 2.0 && x > 1.9) { const f = trunk.closest(x, y, z), s = trunk.at(f)[17], r = trunk.r, dx = x - trunk.at(f)[0], dy = y - trunk.at(f)[1], front = dx * r[6] + dy * r[7], t = f / trunk.M; const w = (s + .012 * noise(z * 14, s * 6, 3)) * mix(13, 20, t), ring = Math.abs(Math.sin(w * Math.PI)); v += (.0100 * ring ** .7 - .006) * ss(.10, .28, t) * mix(1, .45, ss(.75, 1, t)) * ss(-.6, .35, front / .15) + .003 * (1 - ring) * 0;
@@ -114,6 +169,21 @@ export function makeShape(id) {
         if (t > .86) { const e = K.trunk.st.at(-1), h = [x - e[0], y - e[1]]; v += .075 * Math.exp(-(((h[0] - .015) / .05) ** 2 + ((h[1] - .058) / .035) ** 2 + (z / .045) ** 2)) + .055 * Math.exp(-(((h[0] - .005) / .045) ** 2 + ((h[1] + .052) / .035) ** 2 + (z / .05) ** 2)); v -= .10 * Math.exp(-(((h[0] - .045) / .075) ** 2 + (h[1] / .024) ** 2 + ((z - .034) / .020) ** 2)); } }
       // 大塊的皮褶：膝蓋、腋下、脖子
       for (const L of [K.fore, K.hind]) for (const [q, amp] of [[1, .010], [2, .012]]) { const p = L.j[q], d = Math.hypot(x - p[0], y - p[1], z - p[2]); if (d < .5) v += amp * Math.sin((y + .03 * noise(x * 5, z * 5, 1)) * 40) * Math.exp(-((d / .24) ** 2)) * .6; }
+      // 顳部內收，鼻根兩側沿著象牙往下形成隆起的牙槽。
+      if (x > 1.38 && y > 1.55 && y < 3.14) {
+        const ridge = (dx, dy, dz) => Math.exp(-(dx*dx + dy*dy + dz*dz));
+        v -= .046 * ridge((x-1.73)/.22, (y-2.64)/.17, (z-.467)/.121);
+        v -= .030 * ridge((x-2.16)/.23, (y-2.54)/.178, z/.35);
+        v += .038 * ridge((x-2.19+.48*(y-2.17))/.19, (y-2.17)/.35, (z-.177)/.108);
+        v -= .034 * ridge((x-2.25)/.18, (y-2.06)/.32, (z-.22)/.037);
+        v += .042 * ridge((x-1.87)/.17, (y-2.22)/.103, (z-.373)/.11);
+      }
+      const e = K.eye, orbit = Math.hypot(x-e[0], (y-e[1])*1.25, z-e[2]);
+      if (orbit < .32) {
+        const line = orbit + .021*noise(x*18,y*22,z*15) + .010*Math.sin((x-e[0])*24 + z*12);
+        v += .0014 * Math.sin(line*124) * ss(.05,.091,orbit)*ss(.22,.10,orbit);
+        v += .021 * Math.exp(-(((y-e[1]-.094)/.043)**2+((x-e[0])/.127)**2+((z-e[2])/.09)**2));
+      }
       const bodyK = ss(1.0, 1.5, y); v += bodyK * .012 * (fbm(x * 2.2, y * 3.4, z * 2.6 + 4) - .5) * (x < 1.3 ? 1 : .4);
       const nk = Math.exp(-(((x - 1.13) / .16) ** 2)) * ss(2.9, 2.3, y); v += nk * .012 * Math.sin((x + .06 * noise(y * 3, z * 3, 5)) * 50);
     }
@@ -123,6 +193,18 @@ export function makeShape(id) {
   const evalF = (x, y, z) => {
     const az = Math.abs(z);
     let v = base.eval(x, y, z);
+    if (id === 'capy' && x > .56 && y > .50 && y < .608) {
+      const wing = Math.hypot((x-.610)/.018, (y-.554)/.016, (az-.035)/.021);
+      v = smin(v, (wing-1)*.016, .012);
+      v = -smin(-v, (nostril(id,x,y,az)-1)*.008, .0025);
+    }
+    if (id === 'chimp' && x > .402 && y > .749 && y < .823) {
+      const wing = Math.hypot((x-.439)/.016, (y-.779)/.012, (az-.014)/.015);
+      const ridge = Math.hypot((x-.439)/.016, (y-.787)/.018, az/.013);
+      v = smin(v, (wing-1)*.012, .016);
+      v = smin(v, (ridge-1)*.013, .010);
+      v = -smin(-v, (nostril(id,x,y,az)-1)*.005, .0016);
+    }
     for (const d of digits) {
       if (d.col) { const h = Math.hypot(x - d.c[0], az - d.c[2]) - d.r * mix(1, .93, ss(.03, .20, y)) + .02 * ss(.05, 0, y), q = Math.max(h, y - .22, -y + .004); if (h < .3 && y < .5) v = smin(v, q, d.k); continue; }
       const m = d.b; if (Math.abs(x - m[0]) > .25 * U * 1.4 || y > d.ra * 6 + Math.max(d.a[1], d.b[1])) continue;
@@ -160,9 +242,11 @@ export function skinMesh(F) {
   for (const p of F.parts) { const b = p.tube.bb; lo[0] = Math.min(lo[0], b[0]); hi[0] = Math.max(hi[0], b[3]); hi[1] = Math.max(hi[1], b[4]); hi[2] = Math.max(hi[2], b[5]); }
   const line = (a, b, f) => { const o = [a]; while (o.at(-1) < b) { const x = o.at(-1), s = f(x); o.push(x + Math.min(s, o.length > 1 ? (x - o.at(-2)) * 1.12 : s)); } return o; };
   const near = (x, [a, b]) => { const d = Math.max(a - x, x - b, 0); return Math.min(H, h + d * .16); };
-  const X = line(lo[0] - H, hi[0] + H, (x) => near(x, K.fine.x)), Y = line(-H * .8, hi[1] + H, (y) => Math.min(near(y, K.fine.y), H)), Z = line(0, hi[2] + H, (z) => Math.min(H, h * 1.15 + z * (K.ear.big ? .035 : .09)));
+  // 在眉骨、眼窩、口鼻加密，軀幹維持原本解析度。
+  const focus = (x, a, b) => h * (F.id === 'chimp' ? .47 : .54) + .25 * Math.max(0, a - x, x - b);
+  const X = line(lo[0] - H, hi[0] + H, (x) => Math.min(near(x, K.fine.x), focus(x, K.eye[0] - K.eyeR * 3, K.ear.big ? 2.04 : K.nose[0] + K.eyeR * 2))), Y = line(-H * .8, hi[1] + H, (y) => Math.min(near(y, K.fine.y), H)), Z = line(0, hi[2] + H, (z) => Math.min(H, h * 1.15 + z * (K.ear.big ? .035 : .09), focus(z, K.ear.big ? .28 : 0, K.eye[2] + K.eyeR * 1.4)));
   // 頭附近上下也要細
-  const Yh = [K.mouth.to[1] - .10 * F.U, K.eye[1] + .10 * F.U], Y2 = line(-H * .8, hi[1] + H, (y) => Math.min(near(y, K.fine.y), near(y, Yh)));
+  const Yh = [K.mouth.to[1] - .10 * F.U, K.eye[1] + .10 * F.U], Y2 = line(-H * .8, hi[1] + H, (y) => Math.min(near(y, K.fine.y), near(y, Yh), focus(y, K.ear.big ? 2.14 : K.mouth.to[1] - K.eyeR, K.eye[1] + K.eyeR * 2.3)));
   const ys = Y2, nx = X.length, ny = ys.length, nz = Z.length, V = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k); void Y;
   // 先粗算，離表面遠的不用細算
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) { let skip = 0; for (let i = 0; i < nx; i++) { if (skip > 0) { V[at(i, j, k)] = V[at(i - 1, j, k)]; skip -= X[i] - X[i - 1]; if (skip > 0) continue; } const v = F.eval(X[i], ys[j], Z[k]); V[at(i, j, k)] = v; skip = Math.abs(v) * .55 - H * 1.6; } }
@@ -198,9 +282,9 @@ export function skinMesh(F) {
   const map = new Int32Array(n).fill(-1), P2 = []; for (let i = 0; i < n; i++) if (seen[i] === best) (map[i] = P2.length), P2.push(P[i]);
   const m = P2.length, I2 = []; for (let t = 0; t < I.length; t += 3) { const a = [0, 1, 2].map((q) => { const v = I[t + q], u = map[v % n]; return u < 0 ? -1 : v < n ? u : u + m; }); if (a.every((v) => v >= 0)) I2.push(...a); }
   const nb2 = Array.from({length: m}, () => []); for (let i = 0; i < n; i++) if (map[i] >= 0) for (const q of nb[i]) if (map[q % n] >= 0) nb2[map[i]].push(q < n ? map[q] : map[q - n] + m);
-  const N = P2.map((p) => F.normal(p, e * 1.6));
+  const N = P2.map((p) => F.normal(p, e * (p[0] > K.headJ[0] ? .74 : 1.6)));
   // 接上耳朵
-  const nt = K.ear.big ? 72 : 34, nr = K.ear.big ? 15 : 9, e0 = m, ear = [];
+  const nt = K.ear.big ? 112 : F.id === 'chimp' ? 64 : 46, nr = K.ear.big || F.id === 'chimp' ? 21 : 13, e0 = m, ear = [];
   const rs = []; for (let i = 0; i < nr; i++) rs.push(Math.sin(((i + 1) / nr) * Math.PI / 2) ** .9); // 越靠近邊越密
   const rings = [[0, 1], ...rs.map((r) => [r, 1]), ...rs.slice(0, -1).reverse().map((r) => [r, -1]), [0, -1]];
   const nE = 2 + (rings.length - 2) * nt, vid = (i, j) => e0 + (i === 0 ? 0 : i === rings.length - 1 ? nE - 1 : 1 + (i - 1) * nt + (j % nt));

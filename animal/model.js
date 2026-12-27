@@ -34,7 +34,7 @@ export const preload = (onp) => get(ORDER[0], onp);
 
 const SKIN = ['head', 'back', 'belly', 'arms', 'legs', 'ears', 'tail', 'trunk'];
 const SLOTS = [
-  ...SKIN.map((p) => [p, 'skin']), ['eyes', 'eye'], ['mouth', 'flesh'], ['teeth', 'tooth'], ['claws', 'horn'], ['tusks', 'ivory'], ['fat', 'fat'],
+  ...SKIN.map((p) => [p, 'skin']), ['eyes', 'eye'], ['head', 'dermis'], ['mouth', 'flesh'], ['teeth', 'tooth'], ['claws', 'horn'], ['tusks', 'ivory'], ['fat', 'fat'],
   ...['jawMuscle', 'neckMuscle', 'backMuscle', 'bellyMuscle', 'armMuscle', 'thighMuscle', 'calfMuscle', 'trunkMuscle'].map((p) => [p, 'muscle']),
   ...['skull', 'jaw', 'neckBones', 'spine', 'tailBones', 'ribs', 'shoulder', 'armBones', 'hips', 'legBones'].map((p) => [p, 'bone']),
   ...['brain', 'windpipe', 'gullet', 'lungs', 'heart', 'liver', 'stomach', 'gut', 'cecum', 'kidneys', 'footPad'].map((p) => [p, 'organ']),
@@ -237,7 +237,7 @@ export function buildAnimal() {
   part('baby').pieces.push(bp);
   pieces.push(bp);
   const furB = furMaterial({fluff: 1.25});
-  for (const k of ['skin', 'eye', 'flesh', 'tooth', 'horn', 'ivory', 'fur']) {
+  for (const k of ['skin', 'eye', 'dermis', 'flesh', 'tooth', 'horn', 'ivory', 'fur']) {
     const m = k === 'fur' ? furMesh(furB, baby.rig) : skinned(EMPTY(), mat[k], baby.rig);
     m.userData.part = 'baby';
     m.userData.frontAO = k === 'skin';
@@ -257,9 +257,9 @@ export function buildAnimal() {
   };
 
   // ---- 換種類 ----
-  const look = (id) => { const K = KINDS[id].skin; return {wr: K.wr, tl: K.tl, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid)}; };
+  const look = (id) => { const K = KINDS[id].skin; return {socket: new THREE.Vector3(...ready[id].d.eye), wr: K.wr, tl: K.tl, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid)}; };
   const mixN = THREE.MathUtils.lerp, sst = THREE.MathUtils.smoothstep;
-  const setLook = (a, b, e) => { U.uWr.value = mixN(a.wr, b.wr, e); U.uTl.value = mixN(a.tl, b.tl, e); U.uIris.value.lerpColors(a.iris, b.iris, e); U.uLid.value.lerpColors(a.lid, b.lid, e); };
+  const setLook = (a, b, e) => { U.uSocket.value.lerpVectors(a.socket,b.socket,e); U.uWr.value = mixN(a.wr, b.wr, e); U.uTl.value = mixN(a.tl, b.tl, e); U.uIris.value.lerpColors(a.iris, b.iris, e); U.uLid.value.lerpColors(a.lid, b.lid, e); };
   setLook(look(cur.id), look(cur.id), 1);
   const recentre = () => { for (const p of pieces) if (p.off && p.id !== 'baby') { const b = new THREE.Box3(); for (const c of p.obj.children) if (c.geometry.boundingBox && !c.geometry.boundingBox.isEmpty()) b.union(c.geometry.boundingBox); b.isEmpty() ? p.off.set(0, 0, 0) : b.getCenter(p.off); } };
   const show = (B) => { for (const s of slots) s.meshes.forEach((m, i) => (m.geometry = B.geo[s.key]?.[i] || EMPTY())); };
@@ -332,12 +332,12 @@ export function buildAnimal() {
   const buildSmall = async (id) => {
     const B = await get(id), g = new THREE.Group(), r = new Rig(), K = look(id), own = {};
     r.set(B.d.joints, B.rest);
-    B.small ||= [['skin', geoOf(B.A.skin, coarse(B.A.skin.position.array, B.all, 0.045))], ...B.d.feats.map((m) => [m.mat, geoOf(B.A[m.part + '/' + m.mat], m.mat === 'eye' ? m.i : coarse(m.p, m.i, 0.02))]),
+    B.small ||= [['skin', geoOf(B.A.skin, coarse(B.A.skin.position.array, B.all, 0.045))], ...B.d.feats.map((m) => [m.mat, geoOf(B.A[m.part + '/' + m.mat], ['eye','dermis'].includes(m.mat) ? m.i : coarse(m.p, m.i, 0.02))]),
       ['fur', furGeo(B.d.skin, B.all, furWeights(B.d.skin, B.all), (phone() ? 12000 : 30000) * (B.d.skin.sparse ? 0.2 : 1), {len: lenOf(B), seed: 9})]];
     // 每一種的皺紋和眼睛顏色不同：材質各自一份數值
     const mats = (mt) => (own[mt] ||= (() => {
       const src = mat[mt], c = src.clone();
-      c.onBeforeCompile = (sh, x) => { src.onBeforeCompile(sh, x); for (const [k, val] of [['uWr', K.wr], ['uTl', K.tl], ['uIris', K.iris], ['uLid', K.lid]]) if (sh.uniforms[k]) sh.uniforms[k] = {value: val}; };
+      c.onBeforeCompile = (sh, x) => { src.onBeforeCompile(sh, x); for (const [k, val] of [['uSocket', K.socket], ['uWr', K.wr], ['uTl', K.tl], ['uIris', K.iris], ['uLid', K.lid]]) if (sh.uniforms[k]) sh.uniforms[k] = {value: val}; };
       c.customProgramCacheKey = src.customProgramCacheKey;
       return c;
     })());

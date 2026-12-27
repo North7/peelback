@@ -27,7 +27,7 @@ for (const job of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split
       if (!o.isMesh) return;
       for (let q = o; q; q = q.parent) if (q === root) return;
       o.visible = false;
-      if (v === 'penguin') o.layers.disableAll(); // 冰塊每幀會重新設 visible，拍封面時排除在鏡頭外
+      if (v === 'penguin' || v === 'animal') o.layers.disableAll(); // 冰塊每幀會重新設 visible，拍封面時排除在鏡頭外
     });
     // 場景背景鎖成這次要的底色（app 每一格都會照白天／晚上重設背景，這裡讓它改不動），黑底、白底各拍一張才能去背
     { const col = sc.background.clone().set(bg); col.copy = function () { return this; }; col.lerp = function () { return this; }; sc.background = col; }
