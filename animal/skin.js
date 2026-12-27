@@ -95,6 +95,8 @@ export function materials() {
     normal: `vec3 pits = vec3(grain, vn3(poreP+4.)-.5, vn3(poreP+7.)-.5);
       normal = normalize(normal + .31*detail*(vAx*pits.x+vAy*pits.y+vAz*pits.z));`,
   });
+  // 嘴張開時兩側頰黏膜分別從內面與外面看到。
+  D.flesh.side = THREE.DoubleSide;
   return {skin, dermis, eye: D.eye, bone: D.bone, muscle: D.muscle, organ: D.organ, tooth: D.tooth, horn: D.horn, flesh: D.flesh, ivory, fat};
 }
 

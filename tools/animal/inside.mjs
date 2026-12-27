@@ -54,6 +54,31 @@ export function features(F) {
     const lip = [...curve.map(([x, z]) => [x, z]), ...curve.slice(0, -1).reverse().map(([x, z]) => [x, -z])];
     const sheet = (up) => { const m = new Mesh(), nr = 8; for (let r = 0; r <= nr; r++) for (const [x, z] of lip) { const k = r / nr, cx = mix(x, Math.min(x, xt - .022 * U), k), q = Math.sin(k * Math.PI / 2), h = (up ? .020 : -.016) * U * q * ss(x0 - .002 * U, x0 + .03 * U, x) * (id === 'chimp' ? .8 : 1); const q3 = [cx, lineY(K, cx) + (up ? .0006 : -.0006) * U + h, z * (1 - k)]; for (let i = 0; i < 30 && F.eval(...q3) > -(cx < x0 + .03 * U ? .0055 : .0026) * U; i++) (q3[0] -= .0012 * U), (q3[2] *= .93); m.p.push(...q3); } const w = lip.length; for (let r = 0; r < nr; r++) for (let j = 0; j < w - 1; j++) { const q = r * w + j; up ? m.i.push(q, q + w, q + 1, q + 1, q + w, q + w + 1) : m.i.push(q, q + 1, q + w, q + 1, q + w + 1, q + w); } m.normals(); let s = 0; for (let i = 1; i < m.n.length; i += 3) s += m.n[i]; if ((up && s > 0) || (!up && s < 0)) { for (let k = 0; k < m.i.length; k += 3) [m.i[k + 1], m.i[k + 2]] = [m.i[k + 2], m.i[k + 1]]; m.normals(); } return m.paint((p) => { const e = ss(1, .82, Math.abs(p[2]) / Math.max(1e-4, wide(p[0], lineY(K, p[0])))); return id === 'bear' ? [mix(.12, .52, e), mix(.09, .30, e), mix(.10, .34, e)] : [mix(.30, .70, e), mix(.15, .33, e), mix(.14, .32, e)]; }); };
     put('mouth', 'flesh', rigid(sheet(true), B.head), {anchor: [x0, M.from[1], 0]}); put('mouth', 'flesh', rigid(sheet(false), B.jaw), {anchor: [x0, M.from[1], 0]});
+    // 口腔後壁和兩側頰黏膜。上下緣分別跟著頭骨和下顎，嘴角略向內捲。
+    const cheek = new Mesh(), rows = 10, cols = 60;
+    const reach = {bear: .24, capy: .52, chimp: .36}[id];
+    for (let i = 0; i <= rows; ++i) {
+      const t = i / rows, soft = Math.sin(t * Math.PI);
+      for (let j = 0; j <= cols; ++j) {
+        // 兩端沿著內頰往回包到嘴角，避免斜視時從牙列後方看見背景。
+        const u = (j - cols / 2) / 20, corner = Math.max(0, Math.abs(u) - 1) * 2;
+        const a = clamp(u, -1, 1) * Math.PI * .5, side = Math.sin(a), edge = Math.abs(side);
+        const x = mix(x0, xt, reach * (1 - Math.cos(a)) * (1 - .18 * soft) * (1 - corner));
+        const y = lineY(K, x), w = wide(x,y);
+        // 嘴角末端藏在皮下，隨皮膚一起收攏，張嘴時也不會從臉頰穿出。
+        const inset = mix(.008 + .004 * soft, .018, corner);
+        const z = side * Math.max(0, w - inset * U);
+        cheek.p.push(x, y + (.011 - .020 * t) * U, z);
+        const jawWeight = mix(t, .5, ss(.48, 1, corner));
+        cheek.w.push([[B.head, 1 - jawWeight], [B.jaw, jawWeight]]);
+        const k = (.42 + .58 * edge ** 3) * (1 - .18 * soft);
+        cheek.c.push(.35 * k, .121 * k, .138 * k);
+        if (!i || !j) continue;
+        const ix = i * (cols + 1) + j, prev = ix - cols - 1;
+        cheek.i.push(prev-1, prev, ix, prev-1, ix, ix-1);
+      }
+    }
+    put('mouth', 'flesh', cheek.normals(), {anchor: [x0, M.from[1], 0]});
     const w0 = wide(mix(x0, xt, .5), lineY(K, mix(x0, xt, .5))), tg = [0, .25, .5, .75, .92, 1].map((t, i) => { const x = mix(x0 - .01 * U, xt - (id === 'chimp' ? .026 : .020) * U, t), w = w0 * [.40, .50, .50, .45, .32, .12][i]; return [x, lineY(K, x) - .004 * U, 0, .009 * U * [1, 1.1, 1.1, 1, .8, .3][i], .009 * U, w]; });
     put('mouth', 'flesh', rigid(spindle(tg, 26, 18).paint(flat(id === 'bear' ? [.40, .27, .36] : [.80, .42, .42])), B.jaw), {anchor: [x0, M.from[1], 0]});
     // 牙齒：沿著嘴唇裡面排。s 是從前面數起，沿著曲線走多遠
@@ -67,7 +92,7 @@ export function features(F) {
         const d = w + .0035 * U; if (d <= 0) break; const g = F.grad(m.p[wi], m.p[wi + 1], m.p[wi + 2], .002 * U), l = Math.hypot(g[0], g[2]) || 1, gl = Math.hypot(...g), q = Math.min(d / Math.max(.4, l / gl), .012 * U); for (let k = 0; k < m.p.length; k += 3) (m.p[k] -= g[0] / l * q), (m.p[k + 2] = m.p[k + 2] - g[2] / l * q);
       }
       if (kind === 'incisor' || kind === 'canine') { const c = [0, 0, 0]; void c; let w = 0; for (let k = 0; k < m.p.length; k += 3) w = Math.max(w, F.eval(m.p[k], m.p[k + 1], m.p[k + 2])); if (w > -.001 * U) for (let k = 0; k < m.p.length; k += 3) { const dy = m.p[k + 1] - y; if (dy * sg > 0) m.p[k + 1] = y + dy * .55; } } // 還是塞不下就短一點
-      both('teeth', 'tooth', rigid(m.paint(flat(IV, .05)), up ? B.head : B.jaw), [p[0], y, p[1]]);
+      both('teeth', 'tooth', rigid(m.paint(flat(id === 'capy' && kind === 'incisor' ? [.80,.62,.39] : IV, .05)), up ? B.head : B.jaw), [p[0], y, p[1]]);
     };
     const L = arc.at(-1), T = {
       bear: [[.007, 'incisor', .011, .0058, .005], [.019, 'incisor', .012, .006, .005], [.032, 'incisor', .014, .0068, .006], [.056, 'canine', .040, .0115, .0095], [.098, 'molar', .007, .006, .005], [.135, 'molar', .015, .013, .008], [.166, 'molar', .013, .015, .010], [.198, 'molar', .010, .016, .010]],

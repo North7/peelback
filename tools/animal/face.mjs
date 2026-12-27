@@ -6,8 +6,8 @@ const tone = (c, t) => c.map(v => v * t);
 const bell = x => Math.exp(-x * x);
 
 // 鼻頭在鼻樑前端，鼻翼包著往內上方凹的鼻道。三個半徑分別是前後、高度和半寬。
-function nasalPad(put) {
-  const at = [1.331, 1.102, 0], r = [.031, .031, .051], c = [.119, .108, .101];
+function nasalPad(put, nose) {
+  const at = [...nose, 0], r = [.035, .035, .053], c = [.119, .108, .101];
   const local = (x, y, z) => [(x - at[0]) / r[0], (y - at[1]) / r[1], Math.abs(z) / r[2]];
   const opening = (u, v, w) => {
     const z = w - .54, y = v - .08 + z * .52 + .12 * (.9 - u);
@@ -96,7 +96,7 @@ function lips(F, both, lineY) {
   const {K,id} = F, ape = id === 'chimp', capy = id === 'capy', x0 = K.mouth.from[0];
   const center = [x0, lineY(K,x0), 0], color = ape ? [.255,.187,.165] : capy ? [.208,.128,.085] : [.104,.086,.078];
   for (const side of [1,-1]) {
-    const m = new Mesh(), n = 48, steps = 12, rad = ape ? .0034 : capy ? .0023 : .0030;
+    const m = new Mesh(), n = 48, steps = 12, rad = ape ? .0045 : capy ? .0023 : .0030;
     for (let i=0;i<=n;i++) {
       const t=i/n, a=t*Math.PI*.5, dir=[Math.sin(a),0,Math.cos(a)];
       const at = d => { const p=add(center,dir,d); p[1]=lineY(K,p[0])+side*rad*.92; return p; };
@@ -110,7 +110,10 @@ function lips(F, both, lineY) {
       for(let j=0;j<steps;j++){
         const b=j/steps*Math.PI*2, v=Math.sin(b), q=add(p,dir,w*(Math.cos(b)*(ape?1.1:.91)-.52-.64*(1-k)));
         q[1]+=w*v;
-        if (ape) q[1]+=.0007 * Math.cos(t*Math.PI*2);
+        if (ape) {
+          q[1] += .00045 * Math.cos(t*Math.PI*2) - .0007 * bell((t-1)/.090);
+          q[0] += .0016 * k * bell((t-.78)/.17);
+        }
         m.p.push(...q);
         m.c.push(...tone(color, .32+.65*ss(-.71,.19,v*side)+.09*noise(55*t,v,side)));
         if(!i)continue;
@@ -125,7 +128,7 @@ function lips(F, both, lineY) {
 export function facialFeatures(F, put, both, lineY) {
   socket(F,both);
   if (F.id === 'eleph') return;
-  if (F.id === 'bear') nasalPad(put);
+  if (F.id === 'bear') nasalPad(put, F.K.nose);
   lips(F,both,lineY);
   if (F.id !== 'chimp') vibrissae(F,both);
 }

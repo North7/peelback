@@ -17,7 +17,11 @@ export function painter(F) {
     const [x, y, z0] = p, z = Math.abs(z0), q = [x, y, z], hx = ss(K.headJ[0] - .06 * U, K.headJ[0] + .06 * U, x + (y - K.headJ[1]) * .4);
     const [dH, sH, tH] = legF(hind, K.hind, q), [dF, sF, tF] = legF(fore, K.fore, q), dB = body.dist(...q), kH = ss(K.k * .15, -K.k * .15, dH - dB) * ss(.2, .7, sH), kF = ss(K.k * .15, -K.k * .15, dF - dB) * ss(.2, .7, sF);
     const leg = Math.max(kH, kF), low = Math.max(kH * ss(1.6, 2.4, sH), kF * ss(1.6, 2.4, sF)), foot = ss(.10 * U, .03 * U, y) * leg, sole = ss(-.75, -.95, n[1]) * ss(.03 * U, .012 * U, y);
-    const eD = len3(sub(q, eye)), nD = Math.hypot(x - nose[0], y - nose[1], z), earK = er ? 1 : 0, inEar = er && er[2] > 0 ? ss(1, .9, er[1]) : 0, ed = er && sub(q, K.ear.at), eu = er ? dot(ed, F.ear.back) : 0, ev = er ? dot(ed, F.ear.up) : 0;
+    // 眼角沿水平方向延伸，避免有毛的眼眶正面看起來是直立的黑斑。
+    const eD = id === 'bear' || id === 'capy'
+      ? Math.hypot(x-eye[0], (y-eye[1]) * 1.56, z-eye[2])
+      : len3(sub(q, eye));
+    const nD = Math.hypot(x - nose[0], y - nose[1], z), earK = er ? 1 : 0, inEar = er && er[2] > 0 ? ss(1, .9, er[1]) : 0, ed = er && sub(q, K.ear.at), eu = er ? dot(ed, F.ear.back) : 0, ev = er ? dot(ed, F.ear.up) : 0;
     const nn = noise(x * 9 / U, y * 9 / U, z * 9 / U), fb = fbm(x * 4 / U, y * 4 / U, z * 4 / U), up = n[1];
     // 毛的方向：身體往後往下、腿往下、頭從鼻子往後
     let d = [-1, -.42 - .5 * ss(.3, 1, z / (K.body[4][5])), 0];
@@ -55,7 +59,7 @@ export function painter(F) {
       r.c = c3(c3(C.b, C.a, .4 + .8 * fb), C.c, .40 * ss(.3, 1, up) + .5 * (nn - .5)); r.len = mix(.037, .021, hx); r.len = mix(r.len, .032, leg * .78); r.len *= 1 - .45 * ss(.2, -.7, up) * (1 - leg) * (1 - hx);
       r.c = c3(r.c, hex('#4a413c'), .42 * Math.exp(-(((x + .30) / .13) ** 2)) * ss(0, .7, up)); // 大人的背後面會變灰
       // 臉：眉毛、眼睛、鼻子、嘴巴光光的；耳朵、手、腳也是
-      const fq = ((Math.abs(y - .782) / (y > .782 ? .073 : .090)) ** 2.6 + (z / (.063 - .12 * clamp(.775 - y, 0, .1))) ** 2.6) ** (1 / 2.6), fc = ss(1.10, .90, fq + .10 * (fb - .5)) * ss(.372, .392, x), hand = kF * ss(.175, .073, y+.017*(nn-.5)), ft = kH * ss(.126, .044, y+.023*(nn-.5)); const beard = ss(.713, .696, y) * ss(.455, .490, x) * hx;
+      const fq = ((Math.abs(y - .789) / (y > .782 ? .073 : .090)) ** 2.6 + (z / (.070 - .16 * clamp(.787 - y, 0, .1))) ** 2.6) ** (1 / 2.6), fc = ss(1.10, .90, fq + .10 * (fb - .5)) * ss(.372, .392, x), hand = kF * ss(.175, .073, y+.017*(nn-.5)), ft = kH * ss(.126, .044, y+.023*(nn-.5)); const beard = ss(.713, .696, y) * ss(.455, .490, x) * hx;
       r.bare = clamp(Math.max(fc * (1 - .8 * beard), hand, ft, earK), 0, 1); r.len *= 1 - ss(.10, .75, r.bare); if (r.bare < .5 && x > .36 && fc < .1 && y < .80) r.len *= .8;
       let sk = c3(C.face, C.skin, .55 * ss(.835, .85, y) + .5 * (fb - .4)); sk = c3(sk, hex('#7d6356'), .45 * ss(.450, .485, x) + .25 * ss(.77, .72, y)); sk = c3(sk, C.pad, clamp(hand + ft, 0, 1) * .43); if (earK) sk = c3(C.face, C.pad, .2 + .3 * (1 - inEar)); sk = c3(sk, hex('#2c2320'), ss(K.eyeR * 1.9, K.eyeR * 1.1, eD) * .8); sk = c3(sk, hex('#3a2a26'), lip * .8); r.skin = c3(C.skin, sk, r.bare);
       r.c = c3(r.c, sk, ss(.2, .8, r.bare)); if (y < .18) r.c = c3(r.c, [.155, .138, .126], .62 * ss(.18, .065, y));
@@ -67,7 +71,7 @@ export function painter(F) {
       r.len *= 1 - socket;
       if (id === 'bear') {
         const mask = ss(1.165, 1.30, x)*ss(1.15, 1.064, y);
-        r.c = c3(r.c, [.31,.26,.21], .38*mask+.38*socket);
+        r.c = c3(r.c, [.31,.26,.21], .34*mask+.25*socket);
         r.c = c3(r.c, C.pad, ss(.009,.001,mouth[0])*ss(.05,.55,mouth[1]));
         r.len *= 1-.6*mask;
       } else if (id === 'capy') {
@@ -77,7 +81,10 @@ export function painter(F) {
         r.c = mul(r.c, .93+.18*noise(43*x,54*y,47*z));
         r.c = c3(r.c, [.70,.52,.38], .42*ss(.084,.01,Math.hypot(x-.38,y-.51,z-.11)));
         r.c = c3(r.c, [.59,.42,.31], .37*ss(.596,.622,x)*ss(.542,.505,y));
-        r.len *= 1-.76*ss(.562,.62,x);
+        r.len *= 1-.61*ss(.562,.62,x);
+        const whiskerPad = ss(.55,.614,x)*ss(.552,.514,y)*ss(.444,.478,y);
+        r.c = c3(r.c,[.62,.405,.245], .46*whiskerPad);
+        r.len += .0036*whiskerPad;
       } else {
         const muzzle = ss(.416,.457,x)*ss(.795,.755,y)*ss(.694,.724,y);
         r.c = c3(r.c, [.23,.19,.17], muzzle*.56+socket*.34);
@@ -92,7 +99,7 @@ export function painter(F) {
         const chin = ss(.420,.455,x)*ss(.715,.699,y)*ss(.68,.694,y);
         r.c = c3(r.c,[.57,.54,.48], .52*chin);
         r.len = mix(r.len,.008,chin);
-        r.c = c3(r.c,[.45,.34,.27],.28*ss(.404,.47,x)*ss(.78,.735,y));
+        r.c = c3(r.c,[.40,.34,.30],.34*ss(.404,.47,x)*ss(.78,.735,y));
         if (x > .345 && y > .82) r.len *= .73 + .27*ss(.345,.315,x);
       }
       if (earK) r.c = mul(r.c, id === 'chimp' ? .86 + .16*ss(.1,.62,er[1]) : .55 + .53*ss(.17,.93,er[1]));
