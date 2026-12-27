@@ -1,36 +1,24 @@
-// 四種動物的模型：共用一副骨架的編號，外皮各有各的格子；換種類時用格子比較細的那一隻，照對應表一點一點變成另一隻。
-// 形狀由 tools/animal_build.mjs 算好，存在 sk/<種類>.bin，點進哪一種才下載；變身用的 sk/<多>-<少>.bin 也是換的時候才下載。
+// 四種動物的模型：共用一副骨架的編號，外皮各有各的格子。
+// 形狀由 tools/animal_build.mjs 算好，存在 sk/<種類>.bin，點進哪一種才下載；按「比大小」時再下載另外三種。
 import * as THREE from 'three';
 import {loadBins} from '../kit/load.js';
 import {openBin} from './bin.js';
 import {Rig, pose0} from './rig.js';
 import {materials, furMaterial, furWeights, furGeo, U, phone} from './skin.js';
-import {KINDS, ORDER} from './kinds.js';
+import {KINDS, has} from './kinds.js';
 import BEAR from './sk/bear.bin';
 import CAPY from './sk/capy.bin';
 import ELEPH from './sk/eleph.bin';
 import CHIMP from './sk/chimp.bin';
-import EC from './sk/eleph-chimp.bin';
-import EB from './sk/eleph-bear.bin';
-import EP from './sk/eleph-capy.bin';
-import CB from './sk/chimp-bear.bin';
-import CP from './sk/chimp-capy.bin';
-import BP from './sk/bear-capy.bin';
 
-const BIN = {bear: BEAR, capy: CAPY, eleph: ELEPH, chimp: CHIMP}, PAIR = {'eleph-chimp': EC, 'eleph-bear': EB, 'eleph-capy': EP, 'chimp-bear': CB, 'chimp-capy': CP, 'bear-capy': BP};
-const ready = {}, pairs = {};
+const BIN = {bear: BEAR, capy: CAPY, eleph: ELEPH, chimp: CHIMP};
+const ready = {};
 async function get(id, onp) {
   if (ready[id]) return onp?.(1), ready[id];
   const [raw] = await loadBins([BIN[id]], onp);
   return (ready[id] ||= prepare(openBin(raw)));
 }
-const pairKey = (a, b) => (PAIR[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`);
-async function getPair(a, b) {
-  const k = pairKey(a, b);
-  if (!pairs[k]) { const [raw] = await loadBins([PAIR[k]]); pairs[k] ||= openBin(raw); }
-  return pairs[k];
-}
-export const preload = (onp) => get(ORDER[0], onp);
+export const preload = (id, onp) => get(id, onp);
 
 const SKIN = ['head', 'back', 'belly', 'arms', 'legs', 'ears', 'tail', 'trunk'];
 const SLOTS = [
@@ -105,12 +93,12 @@ function prepare(d) {
 const HAIRS = () => (phone() ? 52000 : 150000);
 const lenOf = (B) => B.d.LEN * B.d.S;
 /** 照每一塊皮各自種毛：{key: [右, 左]} */
-function coatOf(B, total, T, BT) {
+function coatOf(B, total) {
   const list = [];
   let sum = 0;
-  for (const p of SKIN) B.geo[p + '/skin']?.forEach((g, i) => { const w = furWeights(B.d.skin, g.index.array, T); if (w.sum > 0) (list.push([p, i, g.index.array, w]), (sum += w.sum)); });
-  const o = {}, k = B.d.skin.sparse && !T ? 0.05 : 1;
-  list.forEach(([p, i, ix, w], q) => ((o[p] ||= [])[i] = furGeo(B.d.skin, ix, w, (total * k * w.sum) / sum, {len: lenOf(B), lenT: BT && lenOf(BT), T, seed: q + 1})));
+  for (const p of SKIN) B.geo[p + '/skin']?.forEach((g, i) => { const w = furWeights(B.d.skin, g.index.array); if (w.sum > 0) (list.push([p, i, g.index.array, w]), (sum += w.sum)); });
+  const o = {}, k = B.d.skin.sparse ? 0.05 : 1;
+  list.forEach(([p, i, ix, w], q) => ((o[p] ||= [])[i] = furGeo(B.d.skin, ix, w, (total * k * w.sum) / sum, {len: lenOf(B), seed: q + 1})));
   return o;
 }
 
@@ -193,10 +181,10 @@ function babyRig(B, r = new Rig()) {
   return r;
 }
 
-export function buildAnimal() {
-  const B0 = ready[ORDER[0]], root = new THREE.Group(), rig = new Rig(), mat = materials(), parts = {}, pieces = [], slots = [], furs = [];
+export function buildAnimal(id0) {
+  const B0 = ready[id0], root = new THREE.Group(), rig = new Rig(), mat = materials(), parts = {}, pieces = [], furs = [];
   rig.set(B0.d.joints, B0.rest);
-  let cur = B0;
+  U.uWet.value = 0; // 上一頁可能剛泡完水
   const part = (id) => (parts[id] ||= {id, meshes: [], pieces: [], mats: []}), hold = {};
   const piece = (id, side) => { // side：0 不分、1 右、-1 左、2 下排牙齒
     const k = id + side;
@@ -208,26 +196,25 @@ export function buildAnimal() {
     pieces.push(p);
     return (hold[k] = p);
   };
-  const furM = furMaterial(), furMo = furMaterial({morph: true});
+  const furM = furMaterial(), fur = coatOf(B0, HAIRS());
   for (const [id, mt] of SLOTS) {
+    if (!has(id, id0)) continue;
     const key = id + '/' + mt, sides = SPLIT.has(id) ? [1, -1] : id === 'teeth' ? [0, 2] : [0];
-    slots.push({key, id, mt, meshes: sides.map((sd, i) => {
-      const m = skinned(cur.geo[key]?.[i] || EMPTY(), mat[mt], rig), p = piece(id, sd);
+    sides.forEach((sd, i) => {
+      const m = skinned(B0.geo[key]?.[i] || EMPTY(), mat[mt], rig), p = piece(id, sd);
       m.userData.part = id;
       m.userData.frontAO = mt === 'skin';
       p.obj.add(m);
       part(id).meshes.push(m);
-      if (mt === 'skin') { // 毛跟著同一塊皮一起剝開；換種類時用另一種材質
-        const f = furMesh(furM, rig), g = furMesh(furMo, null);
-        p.obj.add(f, g);
-        part(id).meshes.push(f, g);
-        furs.push({id, i, f, g, skin: m});
+      if (mt === 'skin') { // 毛跟著同一塊皮一起剝開
+        const f = furMesh(furM, rig);
+        f.geometry = fur[id]?.[i] || EMPTY();
+        p.obj.add(f);
+        part(id).meshes.push(f);
+        furs.push({f, skin: m});
       }
-      return m;
-    })});
+    });
   }
-  const wear = (B) => { B.fur ||= coatOf(B, HAIRS()); for (const q of furs) q.f.geometry = B.fur[q.id]?.[q.i] || EMPTY(); };
-  wear(cur);
 
   // ---- 寶寶 ----
   const baby = {group: new THREE.Group(), body: new THREE.Group(), rig: babyRig(B0), meshes: {}};
@@ -256,76 +243,13 @@ export function buildAnimal() {
     baby.body.scale.setScalar(baby.k);
   };
 
-  // ---- 換種類 ----
+  // ---- 眼睛顏色、皺紋：每一種不一樣 ----
   const look = (id) => { const K = KINDS[id].skin; return {socket: new THREE.Vector3(...ready[id].d.eye), wr: K.wr, tl: K.tl, iris: new THREE.Color(K.iris), lid: new THREE.Color(K.lid)}; };
-  const mixN = THREE.MathUtils.lerp, sst = THREE.MathUtils.smoothstep;
-  const setLook = (a, b, e) => { U.uSocket.value.lerpVectors(a.socket,b.socket,e); U.uWr.value = mixN(a.wr, b.wr, e); U.uTl.value = mixN(a.tl, b.tl, e); U.uIris.value.lerpColors(a.iris, b.iris, e); U.uLid.value.lerpColors(a.lid, b.lid, e); };
-  setLook(look(cur.id), look(cur.id), 1);
-  const recentre = () => { for (const p of pieces) if (p.off && p.id !== 'baby') { const b = new THREE.Box3(); for (const c of p.obj.children) if (c.geometry.boundingBox && !c.geometry.boundingBox.isEmpty()) b.union(c.geometry.boundingBox); b.isEmpty() ? p.off.set(0, 0, 0) : b.getCenter(p.off); } };
-  const show = (B) => { for (const s of slots) s.meshes.forEach((m, i) => (m.geometry = B.geo[s.key]?.[i] || EMPTY())); };
-  const SOFT = ['bone', 'muscle', 'organ', 'fat'];
-  let mo = null;
-  /** 開始變：細的那一隻當底（rich），另一隻的位置從對應表來 */
-  const morphStart = (B, pair) => {
-    const A = cur, R = A.id === pair.from ? A : B, back = R === B, s = R.d.skin; // back：底是新的那一隻，要倒著走
-    const from = back ? pair : s, to = back ? s : pair, n = s.n;
-    const w = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i += 4) w[i] = 255; // 變的時候站得直直的，全部跟骨盆就好
-    const W = attrs({p: Float32Array.from(from.p), nn: from.nn.slice(), c: from.c.slice(), k: from.k.slice(), b: new Uint8Array(n * 4), w});
-    pair.coat ||= coatOf(R, HAIRS(), pair, R === A ? B : A);
-    mo = {A, B, R, back, W, from, to, half: false, la: look(A.id), lb: look(B.id), feats: [], hide: []};
-    for (const q of slots) if (q.mt === 'skin') q.meshes.forEach((m, i) => (m.geometry = R.geo[q.key]?.[i] ? geoOf(W, R.geo[q.key][i].index.array) : EMPTY()));
-    for (const q of furs) (q.g.geometry = pair.coat[q.id]?.[q.i] || EMPTY());
-    // 眼睛直接滑過去；爪子、象牙、嘴巴裡面：舊的縮回去、新的再長出來
-    for (const q of slots) if (q.mt !== 'skin' && !SOFT.includes(q.mt)) {
-      if (q.mt === 'eye') { const a = A.src[q.key], b = B.src[q.key], at = {...A.A[q.key], position: new BA(a.p.slice(), 3), aCol: new BA(a.c.slice(), 4, true)}; mo.eye = {a, b, at}; q.meshes[0].geometry = geoOf(at, a.i); continue; }
-      for (const [X, dir] of [[A, -1], [B, 1]]) { const src = X.src[q.key]; if (!src) continue; const at = {...X.A[q.key], position: new BA(src.p.slice(), 3)}; mo.feats.push({s: q, dir, src, at, geo: X.geo[q.key].map((g) => geoOf(at, g.index.array))}); }
-      const f = mo.feats.find((x) => x.s === q && x.dir < 0);
-      q.meshes.forEach((m, i) => (m.geometry = f ? f.geo[i] : EMPTY()));
-    }
-    cur = B;
-  };
-  const morphStep = (e) => {
-    const {W, from, to, eye} = mo, P = W.position.array, N = W.normal.array, C = W.aCol.array, K = W.aK.array, E = Math.round(e * 256), F = 256 - E, a = from.p, b = to.p;
-    for (let k = 0; k < P.length; k++) P[k] = a[k] + (b[k] - a[k]) * e;
-    for (let k = 0; k < N.length; k++) ((N[k] = (from.nn[k] * F + to.nn[k] * E) >> 8), (C[k] = (from.c[k] * F + to.c[k] * E) >> 8), (K[k] = (from.k[k] * F + to.k[k] * E) >> 8));
-    W.position.needsUpdate = W.normal.needsUpdate = W.aCol.needsUpdate = W.aK.needsUpdate = true;
-    if (eye) { const o = eye.at.position.array; for (let k = 0; k < o.length; k++) o[k] = eye.a.p[k] + (eye.b.p[k] - eye.a.p[k]) * e; eye.at.position.needsUpdate = true; }
-    U.uMorph.value = mo.back ? 1 - e : e;
-    setLook(mo.la, mo.lb, e);
-    for (const f of mo.feats) {
-      const g = f.dir < 0 ? 1 - sst(e, 0, 0.34) : sst(e, 0.62, 1), {p, a: q} = f.src, O = f.at.position.array;
-      if (f.g === g) continue;
-      f.g = g;
-      for (let k = 0; k < O.length; k++) O[k] = q[k] + (p[k] - q[k]) * g;
-      f.at.position.needsUpdate = true;
-    }
-    if (e >= 0.5 && !mo.half) half();
-  };
-  // 換到一半（這時站得直直的）：骨架、骨頭、內臟換成新的
-  const half = () => {
-    const {B} = mo;
-    mo.half = true;
-    rig.set(B.d.joints, B.rest);
-    for (const s of slots) if (SOFT.includes(s.mt)) s.meshes.forEach((m, i) => (m.geometry = B.geo[s.key]?.[i] || EMPTY()));
-    for (const s of slots) if (s.mt !== 'skin' && s.mt !== 'eye' && !SOFT.includes(s.mt)) { const f = mo.feats.find((x) => x.s === s && x.dir > 0); s.meshes.forEach((m, i) => (m.geometry = f ? f.geo[i] : EMPTY())); }
-    recentre();
-  };
-  const morphEnd = () => {
-    if (!mo) return;
-    if (!mo.half) half();
-    setLook(mo.la, mo.lb, 1);
-    show(mo.B);
-    mo = null;
-    wear(cur);
-    recentre();
-  };
+  { const a = look(id0); U.uSocket.value.copy(a.socket); U.uWr.value = a.wr; U.uTl.value = a.tl; U.uIris.value.copy(a.iris); U.uLid.value.copy(a.lid); }
+
   /** 每一格：毛要不要畫（透明的時候收起來） */
   const dress = () => {
-    for (const {f, g, skin} of furs) {
-      const on = skin.material.opacity > 0.905;
-      f.visible = on && !mo && f.geometry !== EMPTY();
-      g.visible = on && !!mo && g.geometry !== EMPTY();
-    }
+    for (const {f, skin} of furs) f.visible = skin.material.opacity > 0.905 && f.geometry !== EMPTY();
   };
 
   // ---- 比大小用的：一整隻，三角形和毛少一點，自己有一副骨架 ----
@@ -353,13 +277,9 @@ export function buildAnimal() {
   };
 
   return {
-    root, parts, pieces, rig, baby, slots, furs, hold, U,
-    load: async (id) => { const [B, pair] = await Promise.all([get(id), id === cur.id ? null : getPair(cur.id, id)]); return {B, pair, from: cur.id}; },
-    pairFor: getPair,
-    buildSmall, setBaby, morphStart, morphStep, morphEnd, recentre, dress,
-    get kind() { return cur.id; },
-    get B() { return cur; },
-    get morphing() { return !!mo; },
+    root, parts, pieces, rig, baby, U,
+    buildSmall, setBaby, dress,
+    B: B0,
     pose: pose0,
   };
 }

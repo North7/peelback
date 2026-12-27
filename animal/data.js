@@ -9,15 +9,15 @@ import {kindText} from './kinds.js';
 // hand：黑猩猩叫「手」；nail：大象的叫「趾甲」
 const P = (name, en, say, fact, sayEn, factEn, x) => ({name, en, say, fact, sayEn, factEn, ...x});
 export const PARTS = {
-  head: P('頭', 'head', '頭裡面有腦袋、眼睛和鼻子。', '四種動物的頭都不一樣，換一隻看看。', 'The head holds the brain, eyes and nose.', 'All four have different heads. Try another one.'),
+  head: P('頭', 'head', '頭裡面有腦袋、眼睛和鼻子。', '點一下眼睛和耳朵，再看看牠的臉。', 'The head holds the brain, eyes and nose.', 'Tap the eyes and ears, then look at its face.'),
   eyes: P('眼睛', 'eyes', '眼睛讓牠看得到四周。', '等一下，牠會眨眼睛。', 'Eyes let it see what’s around.', 'Wait a moment. It will blink!'),
-  ears: P('耳朵', 'ears', '耳朵用來聽聲音，也會動來動去。', '四種動物的耳朵，大小差好多。', 'Ears are for listening, and they move, too.', 'Compare the ears of all four animals!'),
+  ears: P('耳朵', 'ears', '耳朵用來聽聲音，也會動來動去。', '摸摸你的耳朵，你會動耳朵嗎？', 'Ears are for listening, and they move, too.', 'Touch your ears. Can you wiggle them?'),
   mouth: P('嘴巴裡面', 'inside the mouth', '嘴巴裡面有舌頭，把食物推到喉嚨。', '點「牙齒」，看看牠吃什麼。', 'The tongue pushes food toward the throat.', 'Tap the teeth to find out what it eats.'),
   trunk: P('象鼻', 'trunk', '長長的鼻子，可以聞、喝水、拿東西。', '按「噴水」看看。', 'A long nose that can smell, drink and grab.', 'Press Spray to see.'),
   tusks: P('象牙', 'tusks', '長長的象牙其實是牙齒。', '用來挖土、剝樹皮。', 'Tusks are really long teeth.', 'They dig and peel bark.'),
   back: P('背', 'back', '背上的皮膚和毛，保護身體。', '拉近一點，看看牠的毛。', 'The skin and fur on its back protect the body.', 'Zoom in to see its fur.'),
   belly: P('肚子', 'belly', '肚子裡面裝著胃和腸子。', '呼吸的時候，肚子會一上一下。', 'The stomach and gut are inside the belly.', 'It goes up and down as it breathes.'),
-  tail: P('尾巴', 'tail', '尾巴長在身體最後面。', '四種動物裡，誰的尾巴最長？', 'The tail is at the very back.', 'Which of the four has the longest tail?'),
+  tail: P('尾巴', 'tail', '尾巴長在身體最後面。', '摸摸你的屁股上面，你有沒有尾巴？', 'The tail is at the very back.', 'Feel above your bottom. Do you have a tail?'),
   legs: P('後腳', 'back legs', '後腳用力推地，讓身體往前走。', '按「走路」看看。', 'The back legs push off the ground to move forward.', 'Press Walk to see.', {hand: ['腳', 'legs']}),
   arms: P('前腳', 'front legs', '前腳幫忙撐住前面的身體。', '數數看，有幾根腳趾？', 'The front legs hold up the front of the body.', 'Can you count the toes?', {hand: ['手', 'arms']}),
   claws: P('爪子', 'claws', '爪子長在腳趾的最前面。', '你的手指前面長的是指甲。', 'Claws grow at the tips of the toes.', 'Your fingers have nails.', {hand: ['指甲', 'nails'], nail: ['趾甲', 'toenails']}),
@@ -35,7 +35,7 @@ export const PARTS = {
 
   skull: P('頭骨', 'skull', '頭骨保護腦袋，還有大大的洞放眼睛。', '找找看，哪一個洞是放眼睛的？', 'The skull protects the brain, with big holes for the eyes.', 'Which hole is for the eye?'),
   jaw: P('下巴的骨頭', 'lower jaw', '下巴的骨頭上下動，嘴巴就會張開、閉起來。', '你講話的時候，下巴也一直在動。', 'The lower jaw moves up and down to open and close the mouth.', 'Yours moves all the time when you talk.'),
-  teeth: P('牙齒', 'teeth', '看牙齒就知道牠吃什麼：尖尖的吃肉，平平的吃植物。', '換一隻比比看。', 'Teeth tell you what it eats: sharp for meat, flat for plants.', 'Try another animal and compare.'),
+  teeth: P('牙齒', 'teeth', '看牙齒就知道牠吃什麼：尖尖的吃肉，平平的吃植物。', '照照鏡子，你的牙齒是尖的，還是平的？', 'Teeth tell you what it eats: sharp for meat, flat for plants.', 'Look in a mirror. Are yours sharp or flat?'),
   neckBones: P('頸椎', 'neck bones', '脖子的骨頭一節一節接起來，所以可以彎。', '北極熊、卡皮巴拉、大象、黑猩猩，還有你，脖子都是 7 節骨頭。', 'Neck bones join one after another, so the neck can bend.', 'A polar bear, a capybara, an elephant, a chimp and you all have 7 neck bones.'),
   spine: P('脊椎', 'backbone', '脊椎從脖子一直連到屁股，像一座橋，撐住整個身體。', '摸摸自己的背中間，一顆一顆的就是脊椎。', 'The backbone runs from neck to hips and holds up the body like a bridge.', 'Feel the middle of your own back: those bumps are your backbone.'),
   tailBones: P('尾巴骨', 'tail bones', '尾巴裡面也有一節一節的骨頭，越後面越小。', '數數看，你可以數到幾節？', 'There are bones in the tail, too, getting smaller toward the tip.', 'How many can you count?'),

@@ -673,7 +673,7 @@ ${
     updateStack(n);
     if (n >= 1) $('#hint').classList.add('gone');
     if (S.selected && n >= 1 && n <= NL && layerOf[S.selected] !== n) select(null);
-    later(() => (n >= 1 && n <= NL ? frameLayer(n) : goHome()), n > (prev || 0) ? 120 : 320);
+    later(() => (n >= 1 && n <= NL ? frameLayer(n) : ext.ownView?.() || goHome()), n > (prev || 0) ? 120 : 320);
   };
   const setExplode = (on) => setLayer(on ? ALL : 0);
   function updateStack(n) {

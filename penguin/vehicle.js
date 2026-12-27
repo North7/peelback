@@ -615,6 +615,7 @@ export default {
 
     return {
       handlers,
+      ownView: () => !!F.tall, // 比大小的時候鏡頭自己管
       ownsPick: () => {
         const v = F.ownUp;
         F.ownUp = false;
@@ -637,7 +638,7 @@ export default {
         if (!F.mo && F.next && settled()) startKind();
         // ---- 比身高 ----
         if (F.tall) {
-          if (S.layer || S.xray || ex > 0.002) setTall(false);
+          if (S.layer || S.xray) setTall(false);
           const cam = ctx.camera, r = ctx.canvas.getBoundingClientRect();
           const at = (el, x, y, z) => {
             pv.set(x, y, z).project(cam);

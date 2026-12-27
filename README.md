@@ -4,7 +4,7 @@
 
 線上：https://peelback.aronlab.dev/
 
-入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`、`#dino`、`#animal`。
+入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`、`#dino`、`#bear`、`#capy`、`#eleph`、`#chimp`（以前的 `#animal` 會轉到 `#bear`）。
 第一次來的人會先看介紹片 `#intro`（`kit/intro.js`：粒子聚成 Model Y、一層一層拆開、四台照真實比例、天黑亮燈，自動播放），
 看完或按「進展廳」「跳過」回展廳；展廳右上角的播放鍵可以再看一次。五個首屏概念的原型在 `design/landing/`。
 
@@ -14,7 +14,7 @@
 - No.04 火車：台灣高鐵 700T → `train/`
 - No.05 動物：企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）→ `penguin/`（沒有燈光，專屬按鈕是「走路」「游泳」「寶寶」「比身高」；皇帝和阿德利晚上有極光）
 - No.06 動物：恐龍，六種可以換（暴龍、三角龍、劍龍、腕龍、伶盜龍、甲龍）→ `dino/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」）
-- No.07 動物：大動物，四種可以換（北極熊、卡皮巴拉、非洲象、黑猩猩）→ `animal/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」；絕招是站起來、泡水、噴水、敲樹根）
+- No.07 北極熊、No.08 卡皮巴拉、No.09 非洲象、No.10 黑猩猩：四個獨立的頁面，程式都在 `animal/`（專屬按鈕是「走路」、絕招、「叫一聲」「寶寶」「比大小」；絕招依序是站起來、泡水、噴水、敲樹根）
 
 加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（分類還沒有車時不會顯示）。
 
@@ -75,7 +75,7 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
   `tools/dino/face.mjs` 依各種頭骨的比例塑出吻部、眉脊、眼窩和上下顎。眼瞼、嘴唇等軟組織與虹膜顏色是推想。改外型時，用相同鏡位比對六種的全身輪廓、正面和斜側面，再拉近看眼皮有沒有貼合、張嘴和閉嘴時牙齒有沒有穿出嘴唇。
 
 - 四種大動物：全部用程式算出來的，沒有用別人的模型。身形照實拍照片和骨架照片，肌肉、內臟的位置簡化過，叫聲是合成的。
-  `node tools/animal_build.mjs [種類…]` → `animal/sk/<種類>.bin` 和換種類用的 `<甲>-<乙>.bin`。身形在 `tools/animal/kinds.mjs`、`body.mjs`，眼瞼、鼻頭、唇緣和鬍鬚在 `face.mjs`，顏色和毛長在 `paint.mjs`，骨頭、肌肉、內臟在 `inside.mjs`，逐點對應在 `morph.mjs`。改動單一物種時會一起更新相關的變形檔。
+  `node tools/animal_build.mjs [種類…]` → `animal/sk/<種類>.bin`。身形在 `tools/animal/kinds.mjs`、`body.mjs`，眼瞼、鼻頭、唇緣和鬍鬚在 `face.mjs`，顏色和毛長在 `paint.mjs`，骨頭、肌肉、內臟在 `inside.mjs`。
   用 `node tools/animal_check.mjs`（Node 22.15 以上）檢查每種動物一個步伐循環的 240 幀，確認骨架數值有效、著地期間的腳趾定位點與地面同步。
   改臉型時用固定鏡位比對正面、斜側面和側面。檢查北極熊的額頭與鼻背、水豚的口鼻和下顎、非洲象的眼窩與鼻根、黑猩猩的眉弓和雙頰。張嘴時從側面看嘴角有沒有露出背景，閉嘴時檢查內頰是否穿出。
 
@@ -99,7 +99,7 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 
 恐龍走路時，`dino/moves.js` 為每隻腳算出著地、承重、後蹬和回收的時機，`dino/tissue.js` 再依關節角度調整皮下肌肉和皮膚的輪廓。這些軟組織變化是動畫推想。鱗片固定在原始皮膚座標，彎曲時加深局部褶線。驗收時用同一鏡位慢放完整步伐，近看肩胛、大腿和腹側有沒有拉痕，拉遠檢查腳掌接地。切換六種再回到原來那隻，確認骨架權重和走路姿勢沒有改變。
 
-大動物：數字和來源在 `animal/data.js` 最上面，各種不同的介紹在 `animal/kinds.js`。骨架在 `animal/rig.js`（四隻共用 43 根骨頭，承重時肩帶、髖部和肌肉輪廓跟著步伐變化），走路和絕招在 `animal/moves.js`，皮膚和毛在 `animal/skin.js`（一條帶子在著色器裡分成五根細毛；電腦 15 萬條、手機 5.2 萬條，大象只有百分之五），背景景深在 `animal/focus.js`，四種地方、水池、樹根、水滴在 `animal/scene.js`。直接開 `dist/peelback.inline.html#animal` 時可以用 `__kind('eleph')` 換種類、`__act('best', 1, 秒)` 停在絕招的某一刻，用來拍照比對。
+四種大動物：各自一頁，做法一樣，都在 `animal/vehicle.js` 的 `makeAnimal(種類)`；「比大小」點到別隻就走進牠那一頁。數字和來源在 `animal/data.js` 最上面，各種不同的介紹在 `animal/kinds.js`。骨架在 `animal/rig.js`（四隻共用 43 根骨頭，承重時肩帶、髖部和肌肉輪廓跟著步伐變化），走路和絕招在 `animal/moves.js`，皮膚和毛在 `animal/skin.js`（一條帶子在著色器裡分成五根細毛；電腦 15 萬條、手機 5.2 萬條，大象只有百分之五），背景景深在 `animal/focus.js`，四種地方、水池、樹根、水滴在 `animal/scene.js`。直接開 `dist/peelback.inline.html#eleph` 時可以用 `__act('best', 1, 秒)` 停在絕招的某一刻，用來拍照比對。
 
 ## 注音
 

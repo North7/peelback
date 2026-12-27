@@ -2,8 +2,6 @@
 // body／head／jaw／trunk／tail 是一節一節的管子：[x, y, z, 上, 下, 半寬, 方圓上, 方圓下]。
 // hind／fore：關節 [屁股或肩膀, 膝或肘, 腳踝或手腕, 腳掌前端]，r 是沿著腿的粗細 [第幾個關節, 前, 後, 左右]。
 export const ORDER = ['bear', 'capy', 'eleph', 'chimp'];
-// 換種類時用格子最細的那一種來變：大象 > 黑猩猩 > 北極熊 > 水豚
-export const RICH = ['eleph', 'chimp', 'bear', 'capy'];
 
 export const KINDS = {
   bear: {

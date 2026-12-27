@@ -84,8 +84,14 @@ export function startHome({cats, items, onOpen, lastId}) {
       ? L2.map((x, i) => `<button class="th${i === S.i ? ' on' : ''}" data-i="${i}" aria-label="No.${x.no} ${L(...x.brand)} ${L(...x.name)}"><span class="no">No.${x.no}</span><img src="${x.img}" alt="" draggable="false"></button>`).join('')
       : '';
     for (const b of app.querySelectorAll('#strip .th')) b.onclick = () => go(+b.dataset.i - S.i);
+    showThumb(true);
   }
 
+  /** 縮圖一排放不下時，把現在這一台捲到中間 */
+  const showThumb = (instant) => {
+    const box = $('#strip'), on = box.querySelector('.th.on');
+    if (on) box.scrollTo({left: on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: instant || REDUCED ? 'auto' : 'smooth'});
+  };
   /** 換到第 i 台：舊的往旁邊滑走、新的從另一邊滑進來（彈簧） */
   function show(dir, instant = false) {
     const L2 = list();
@@ -113,6 +119,7 @@ export function startHome({cats, items, onOpen, lastId}) {
       <button class="cta" id="hGo">${ICON2.layers}<span>${HP(STR.look)}</span></button>`;
     $('#hGo').onclick = () => onOpen(x.id);
     for (const b of app.querySelectorAll('#strip .th')) b.classList.toggle('on', +b.dataset.i === S.i);
+    showThumb(instant);
     animIn(hero, lab, dir, instant);
   }
   function animIn(hero, lab, dir, instant) {

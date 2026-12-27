@@ -7,16 +7,15 @@ const [, , out, bg, theme] = process.argv;
 const b = await chromium.launch({args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']});
 // 四台車都從 Model Y 的方向拍：左前方、稍微高一點、車頭朝畫面左邊（2026-11-24 統一）
 const MY = [0.65, 0.28, -0.7];
-const views = {bus: MY, plane: MY, car: MY, train: MY, penguin: [0.8, 0.12, -0.6], dino: [0.72, 0.12, -0.68], animal: [0.72, 0.12, -0.68]};
-// 大動物四隻分開拍（ONLY=animal:eleph,animal:bear…），再用 tools/animal_cover.py 照真實比例排在一起
-for (const job of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split(',')) {
-  const [v, kind] = job.split(':');
-  const p = await b.newPage({viewport: {width: 1600, height: 1000}, reducedMotion: ['dino', 'penguin', 'animal'].includes(v) ? 'reduce' : 'no-preference'});
+const WILD = [0.72, 0.12, -0.68];
+const views = {bus: MY, plane: MY, car: MY, train: MY, penguin: [0.8, 0.12, -0.6], dino: [0.72, 0.12, -0.68], bear: WILD, capy: WILD, eleph: WILD, chimp: WILD};
+const isWild = (v) => views[v] === WILD; // 四種大動物
+for (const v of (process.env.ONLY || 'bus,plane,car,train,penguin,dino,bear,capy,eleph,chimp').split(',')) {
+  const p = await b.newPage({viewport: {width: 1600, height: 1000}, deviceScaleFactor: isWild(v) ? 2 : 1, reducedMotion: ['dino', 'penguin'].includes(v) || isWild(v) ? 'reduce' : 'no-preference'});
   await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await p.goto('file://' + path.join(ROOT, 'dist/peelback.inline.html') + '#' + v);
   await p.waitForTimeout(5000);
-  if (kind) await p.evaluate((k) => __kind(k), kind), await p.waitForTimeout(1500);
-  await p.evaluate(({bg, theme, pos, v}) => {
+  await p.evaluate(({bg, theme, pos, v, wild}) => {
     document.querySelectorAll('.top,.bar,.stack,.hint,.card,#labels,.tools,.title').forEach((e) => (e.style.display = 'none'));
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.setProperty('--bg', bg);
@@ -27,7 +26,7 @@ for (const job of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split
       if (!o.isMesh) return;
       for (let q = o; q; q = q.parent) if (q === root) return;
       o.visible = false;
-      if (v === 'penguin' || v === 'animal') o.layers.disableAll(); // 冰塊每幀會重新設 visible，拍封面時排除在鏡頭外
+      if (v === 'penguin' || wild) o.layers.disableAll(); // 冰塊每幀會重新設 visible，拍封面時排除在鏡頭外
     });
     // 場景背景鎖成這次要的底色（app 每一格都會照白天／晚上重設背景，這裡讓它改不動），黑底、白底各拍一張才能去背
     { const col = sc.background.clone().set(bg); col.copy = function () { return this; }; col.lerp = function () { return this; }; sc.background = col; }
@@ -51,11 +50,11 @@ for (const job of (process.env.ONLY || 'bus,plane,car,train,penguin,dino').split
       ctr.set(0.04, 2.12, 0);
       d.setLength(12.8);
     }
-    if (v === 'animal') d.multiplyScalar(1.9); // 毛和象牙不在上面量的範圍裡，退遠一點才不會裁到
+    if (wild) d.multiplyScalar(1.9); // 毛和象牙不在上面量的範圍裡，退遠一點才不會裁到
     c.position.copy(ctr).add(d); c.lookAt(ctr); c.updateProjectionMatrix();
-  }, {bg, theme, pos: views[v], v});
+  }, {bg, theme, pos: views[v], v, wild: isWild(v)});
   await p.waitForTimeout(1500);
-  await p.screenshot({path: path.join(out, `${job.replace(':', '-')}_${theme}.png`)});
+  await p.screenshot({path: path.join(out, `${v}_${theme}.png`)});
   await p.close();
 }
 await b.close();

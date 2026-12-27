@@ -7,7 +7,7 @@ export const U = {
   uIris: DU.uIris, uLid: DU.uLid, uBlink: DU.uBlink, uGaze: DU.uGaze,
   uWr: {value: 0.6}, uTl: {value: 0.4}, uWet: {value: 0}, // 皺紋多深、皺紋貼圖一張蓋多大、身上濕了幾成
   uT: {value: 0}, uPx: {value: 0.001}, // 時間；離鏡頭一個單位時一個像素多寬
-  uMorph: {value: 0}, uSocket: {value: new THREE.Vector3()},
+  uSocket: {value: new THREE.Vector3()},
 };
 export const phone = () => innerWidth < 620;
 
@@ -100,19 +100,17 @@ export function materials() {
   return {skin, dermis, eye: D.eye, bone: D.bone, muscle: D.muscle, organ: D.organ, tooth: D.tooth, horn: D.horn, flesh: D.flesh, ivory, fat};
 }
 
-/** 一根一根的毛：每根是一條細細的帶子，永遠側面對著鏡頭。morph：變身用的，帶兩隻動物的位置，不跟骨架 */
-export function furMaterial({morph = false, fluff = 1} = {}) {
+/** 一根一根的毛：每根是一條細細的帶子，永遠側面對著鏡頭 */
+export function furMaterial({fluff = 1} = {}) {
   const m = new THREE.MeshStandardMaterial({color: '#ffffff', roughness: 1, envMapIntensity: 0.8});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, {uT: U.uT, uPx: U.uPx, uMorph: U.uMorph, uWet: U.uWet});
+    Object.assign(sh.uniforms, {uT: U.uT, uPx: U.uPx, uWet: U.uWet});
     sh.vertexShader = `#define WIDE .075
-      attribute vec3 iP; attribute vec4 iN, iD, iC; ${morph ? 'attribute vec3 jP; attribute vec4 jN, jD, jC; uniform float uMorph;' : ''}
+      attribute vec3 iP; attribute vec4 iN, iD, iC; 
       uniform float uT, uPx, uWet, opacity; varying vec3 vFc; varying float vFt, vFx, vFr;
       ` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `
-        ${morph
-          ? 'vec3 rP = mix(iP, jP, uMorph), rN = normalize(mix(iN.xyz, jN.xyz, uMorph)), rD = mix(iD.xyz, jD.xyz, uMorph); vec4 rC = mix(iC, jC, uMorph);'
-          : 'vec3 rP = iP, rN = iN.xyz, rD = iD.xyz; vec4 rC = iC;'}
+        vec3 rP = iP, rN = iN.xyz, rD = iD.xyz; vec4 rC = iC;
         float ft = position.y, r1 = iN.w * .5 + .5, r2 = iD.w * .5 + .5;
         float fl = rC.w * rC.w * 1.7 * ${fluff.toFixed(2)} * (.62 + .68 * r1) * clamp((opacity - .90) * 10.0, 0.0, 1.0) * (1.0 - .35 * uWet); // 毛長；身體變透明時收起來
         float up = mix(.47, .19, uWet) + .24 * (r2 - .5), ly = 1.0 - up * .55;
@@ -150,7 +148,7 @@ export function furMaterial({morph = false, fluff = 1} = {}) {
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   m.side = THREE.DoubleSide;
-  m.customProgramCacheKey = () => 'an-fur' + morph + fluff;
+  m.customProgramCacheKey = () => 'an-fur' + fluff;
   return m;
 }
 
@@ -159,11 +157,11 @@ const hash = (x, y, z) => { let h = (x * 374761393 + y * 668265263 + z * 1274126
 const smooth = (t) => t * t * (3 - 2 * t);
 function vn(x, y, z) { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = smooth(x - i), v = smooth(y - j), w = smooth(z - k), m = (a, b, t) => a + (b - a) * t; return m(m(m(hash(i, j, k), hash(i + 1, j, k), u), m(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), m(m(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), m(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w); }
 /** 每個三角形要種幾根：面積越大、毛越長種越多；光光的地方不種 */
-export function furWeights(sk, index, T) {
-  const m = index.length / 3, W = new Float32Array(m), P = sk.p, K = sk.k, Q = T?.k;
+export function furWeights(sk, index) {
+  const m = index.length / 3, W = new Float32Array(m), P = sk.p, K = sk.k;
   let sum = 0;
   for (let t = 0; t < m; t++) {
-    const a = index[t * 3], b = index[t * 3 + 1], c = index[t * 3 + 2], l = Math.max(K[a * 4] + K[b * 4] + K[c * 4], Q ? Q[a * 4] + Q[b * 4] + Q[c * 4] : 0) / 765;
+    const a = index[t * 3], b = index[t * 3 + 1], c = index[t * 3 + 2], l = (K[a * 4] + K[b * 4] + K[c * 4]) / 765;
     if (l < 0.008) continue;
     const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
     const s = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5;
@@ -172,18 +170,18 @@ export function furWeights(sk, index, T) {
   }
   return {W, sum};
 }
-/** 種 n 根毛，回傳一塊可以直接畫的幾何。len：毛長 1 是幾個單位；T：變身的目標（同一套點） */
-export function furGeo(sk, index, {W, sum}, n, {len, lenT, T = null, wide = 1, seed = 1}) {
+/** 種 n 根毛，回傳一塊可以直接畫的幾何。len：毛長 1 是幾個單位 */
+export function furGeo(sk, index, {W, sum}, n, {len, wide = 1, seed = 1}) {
   const g = new THREE.InstancedBufferGeometry();
   n = Math.max(1, Math.round(n));
-  const w = sk.sparse && !T ? 0.0035 * wide : Math.sqrt(sum / n) * 0.40 * wide, tv = [], idx = [];
+  const w = sk.sparse ? 0.0035 * wide : Math.sqrt(sum / n) * 0.40 * wide, tv = [], idx = [];
   // 樣板：4 層、越往毛尖越細。x 左右、y 沿著毛、z 半寬
   for (const [y, h] of [[0, 0.8], [0.34, 1], [0.7, 0.78], [1, 0.21]]) tv.push(-1, y, w * h, 1, y, w * h);
   for (let i = 0; i < 3; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   g.setAttribute('position', new THREE.Float32BufferAttribute(tv, 3));
   g.setIndex(idx);
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(24).fill(1), 3)); // three 看到沒有法線會改成平面著色
-  const mk = () => ({P: new Float32Array(n * 3), N: new Int8Array(n * 4), D: new Int8Array(n * 4), C: new Uint8Array(n * 4)}), A = mk(), B = T && mk(), I = T ? null : new Uint8Array(n * 4), J = T ? null : new Uint8Array(n * 4);
+  const mk = () => ({P: new Float32Array(n * 3), N: new Int8Array(n * 4), D: new Int8Array(n * 4), C: new Uint8Array(n * 4)}), A = mk(), I = new Uint8Array(n * 4), J = new Uint8Array(n * 4);
   let s = seed * 7919 + 13, t = 0, acc = W[0];
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, step = sum / n;
   const fill = (o, q, L, i, a, b, c, u, v, r1, r2) => {
@@ -203,13 +201,12 @@ export function furGeo(sk, index, {W, sum}, n, {len, lenT, T = null, wide = 1, s
   for (let i = 0; i < n; i++) {
     const at = (i + rnd()) * step; while (acc < at && t < W.length - 1) acc += W[++t];
     const a = index[t * 3], b = index[t * 3 + 1], c = index[t * 3 + 2]; let u = rnd(), v = rnd(); if (u + v > 1) (u = 1 - u), (v = 1 - v);
-    const r1 = rnd(), r2 = rnd(); fill(A, sk, len, i, a, b, c, u, v, r1, r2); if (T) fill(B, T, lenT, i, a, b, c, u, v, r1, r2);
-    if (I) { const o = 1 - u - v > u ? (1 - u - v > v ? a : c) : u > v ? b : c; for (let k = 0; k < 4; k++) (I[i * 4 + k] = sk.b[o * 4 + k]), (J[i * 4 + k] = sk.w[o * 4 + k]); }
+    const r1 = rnd(), r2 = rnd(); fill(A, sk, len, i, a, b, c, u, v, r1, r2);
+    { const o = 1 - u - v > u ? (1 - u - v > v ? a : c) : u > v ? b : c; for (let k = 0; k < 4; k++) (I[i * 4 + k] = sk.b[o * 4 + k]), (J[i * 4 + k] = sk.w[o * 4 + k]); }
   }
   const put = (k, a, c, nrm) => g.setAttribute(k, new THREE.InstancedBufferAttribute(a, c, nrm));
   put('iP', A.P, 3); put('iN', A.N, 4, true); put('iD', A.D, 4, true); put('iC', A.C, 4, true);
-  if (T) (put('jP', B.P, 3), put('jN', B.N, 4, true), put('jD', B.D, 4, true), put('jC', B.C, 4, true));
-  else (put('skinIndex', I, 4), put('skinWeight', J, 4, true));
+  put('skinIndex', I, 4); put('skinWeight', J, 4, true);
   g.instanceCount = n;
   g.boundingBox = new THREE.Box3();
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40);

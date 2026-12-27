@@ -1,5 +1,6 @@
 import {wildlifeFocus} from './focus.js';
-// No.07 動物，四種可以換（北極熊、卡皮巴拉、非洲象、黑猩猩）。沒有燈光，專屬按鈕是「走路」、每一種的拿手好戲、「叫一聲」「寶寶」「比大小」。
+// No.07 北極熊、No.08 卡皮巴拉、No.09 非洲象、No.10 黑猩猩：四個各自獨立的頁面，做法一樣，所以寫在一起（makeAnimal(種類)）。
+// 沒有燈光，專屬按鈕是「走路」、每一種的拿手好戲、「叫一聲」「寶寶」「比大小」（點到別隻就走進牠那一頁）。
 import {buildAnimal, preload} from './model.js';
 import {PARTS, partText} from './data.js';
 import {ORDER, KINDS, FACTS, has} from './kinds.js';
@@ -10,7 +11,13 @@ import {pose0, addPose, scalePose} from './rig.js';
 import {makeEnv} from '../penguin/env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
 
-export const ANIMAL_ICON = '<svg viewBox="0 0 24 24"><path d="M7.200 7.300C5.800 5.900 3.700 6.300 3.300 8c-.300 1.500.700 2.700 2.200 2.900M16.800 7.300c1.400-1.400 3.500-1 3.900.700.300 1.500-.700 2.700-2.200 2.900"/><path d="M12 5.500c4 0 6.800 2.700 6.800 6.900 0 4.300-2.900 7.100-6.800 7.100s-6.800-2.800-6.800-7.100C5.200 8.200 8 5.500 12 5.500z"/><path d="M9.200 11.300h.010M14.800 11.300h.010M10.600 14.300h2.800L12 15.700zM12 15.700v1.100"/></svg>';
+// 每一種的臉（載入畫面、展廳、層的按鈕）
+export const ANIMAL_ICONS = {
+  bear: '<svg viewBox="0 0 24 24"><path d="M7.200 7.300C5.800 5.900 3.700 6.300 3.300 8c-.300 1.500.700 2.700 2.200 2.900M16.800 7.300c1.400-1.400 3.500-1 3.900.700.300 1.500-.700 2.700-2.200 2.900"/><path d="M12 5.500c4 0 6.800 2.700 6.800 6.900 0 4.300-2.900 7.100-6.800 7.100s-6.800-2.800-6.800-7.100C5.200 8.200 8 5.500 12 5.500z"/><path d="M9.200 11.300h.010M14.800 11.300h.010M10.600 14.300h2.800L12 15.700zM12 15.700v1.100"/></svg>',
+  capy: '<svg viewBox="0 0 24 24"><path d="M7 6.800C5.700 6.600 4.900 5.700 5 4.500c1.400-.300 2.700.200 3.300 1.300M17 6.800c1.300-.200 2.100-1.100 2-2.300-1.400-.300-2.700.200-3.300 1.300"/><path d="M12 5.200c3.300 0 5.300 1.700 5.600 4.600l.600 5.200c.300 3.100-2.300 5-6.200 5s-6.500-1.900-6.200-5l.600-5.200c.300-2.900 2.300-4.600 5.600-4.600z"/><path d="M8.700 9.600h.010M15.300 9.600h.010M10 14.300l.700.900M14 14.300l-.700.900M12 16.200v1.300M10.300 17.900c1.100.600 2.300.600 3.400 0"/></svg>',
+  eleph: '<svg viewBox="0 0 24 24"><path d="M8.300 6.200C6 3.900 2.700 4.700 2.300 8.300c-.300 3.300 1.600 6.300 4.700 6.200M15.700 6.200c2.300-2.300 5.600-1.500 6 2.100.300 3.300-1.600 6.300-4.700 6.200"/><path d="M10.200 14.500v3.300c0 1.900 1.100 3 2.700 3 1.500 0 2.500-1 2.500-2.400M13.800 14.500v3.200"/><path d="M10.200 14.500c-2.400-.700-3.700-2.700-3.700-5.200 0-3 2.200-5 5.500-5s5.500 2 5.500 5c0 2.500-1.300 4.500-3.700 5.200"/><path d="M9.500 9.600h.010M14.500 9.600h.010M8.600 14.200l-.900 2.600M15.400 14.200l.900 2.200"/></svg>',
+  chimp: '<svg viewBox="0 0 24 24"><path d="M5.900 9.200c-1.700-.700-3.300.300-3.300 2.200s1.600 3 3.300 2.400M18.100 9.200c1.700-.700 3.300.300 3.300 2.200s-1.600 3-3.300 2.400"/><path d="M12 3.500c3.900 0 6.200 2.700 6.200 6.800 0 1.400-.300 2.600-.300 3.700 0 3.700-2.400 6.200-5.900 6.200S6.100 17.700 6.100 14c0-1.100-.300-2.300-.300-3.700 0-4.100 2.300-6.800 6.200-6.800z"/><path d="M12 9.200C10.900 7.500 8 7.700 7.900 10.200c-.050 1.300.600 2.100 1.300 2.600-.900.900-1.100 1.800-1.100 2.500M12 9.200c1.100-1.700 4-1.500 4.100 1 .050 1.300-.600 2.100-1.300 2.600.900.900 1.100 1.800 1.100 2.500"/><path d="M10 10.600h.010M14 10.600h.010M11.400 13.400h.010M12.600 13.400h.010M9.700 16.300c1.500.900 3.100.900 4.600 0"/></svg>',
+};
 const ICONS = {
   walk: '<svg viewBox="0 0 24 24"><path d="M8 20.500c-1.500 0-2.500-.900-2.500-2.300 0-1.500 1-2.700 2.500-2.700s2.500 1.200 2.500 2.700c0 1.400-1 2.300-2.500 2.300zM5 14.300l-.800-2.800M8 13.800v-3.300M11 14.300l.800-2.800"/><path d="M16.500 12c-1.300 0-2.200-.800-2.200-2 0-1.300.900-2.300 2.200-2.300s2.200 1 2.200 2.300c0 1.200-.900 2-2.200 2zM14 6.600l-.600-2.300M16.500 6.200V3.500M19 6.600l.600-2.300"/></svg>',
   roar: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.200l4.300 3.700V5.800L7.200 9.500z"/><path d="M15 9.200c1.300 1.600 1.300 4 0 5.600M17.700 6.700c2.700 3 2.700 7.600 0 10.600"/></svg>',
@@ -25,36 +32,37 @@ const CRY = {
   eleph: ['叭！大象用長長的鼻子吹喇叭。', 'Toot! Elephants trumpet through their long trunks.'],
   chimp: ['呼、呼、呼！黑猩猩噘起嘴巴，跟遠遠的朋友打招呼。', 'Hoo, hoo, hoo! A chimp pushes out its lips to greet friends far away.'],
 };
-let babyOn = false, tall = 2.93; // 寶寶在不在、現在這隻多高（present 和鏡頭要用；換頁時 setup 會歸零）
+let babyOn = false, tall = 2.93; // 寶寶在不在、這隻多高（present 和鏡頭要用；換頁時 setup 會重設）
 let midX = 0;
 const phone = () => innerWidth < 620;
 
+function makeAnimal(kind) {
+const K = KINDS[kind], own = (ids) => ids.filter((id) => has(id, kind)); // 只留這一種有的部位（象鼻只有大象有）
 const V = {
-  id: 'animal',
-  name: ['動物', 'Animals'],
-  PARTS,
-  partText,
+  id: kind,
+  name: K.name,
+  PARTS: Object.fromEntries(own(Object.keys(PARTS)).map((id) => [id, PARTS[id]])),
+  partText: (id) => partText(id, kind),
   clearCard: ['baby'],
   noGlow: ['baby'],
   noDim: ['baby'],
-  present: (id, kind) => (id === 'baby' ? babyOn : has(id, kind || ORDER[0])),
-  build: buildAnimal,
+  present: (id) => id !== 'baby' || babyOn,
+  build: () => buildAnimal(kind),
   focus: wildlifeFocus,
-  preload,
+  preload: (onp) => preload(kind, onp),
   str: {
     explode: ['剝開', 'Peel'],
     assemble: ['變回來', 'Put back'],
     hint: ['用手指轉一轉、兩指放大，點牠的身體看介紹', 'Drag to spin, pinch to zoom, tap its body to learn more'],
   },
-  variants: ORDER.map((id) => ({id})),
-  subtitle: (S) => KINDS[S.variant].name,
-  facts(S) {
+  subtitle: () => K.name,
+  facts() {
     const row = (dt, dd, small) => `<div><dt>${HP(dt)}</dt><dd>${dd}${small ? `<small>${HP(small)}</small>` : ''}</dd></div>`;
-    const f = FACTS[S.variant], K = KINDS[S.variant], about = HP(['大約', 'About']);
+    const f = FACTS[kind], about = HP(['大約', 'About']);
     return `<dl>
       ${row(['身長', 'Length'], `${about} <b>${K.len}</b> ${HP(['公尺', 'm'])}`, f.lenS)}
       ${row(['高', 'Height'], `${about} <b>${K.tall}</b> ${HP(['公尺', 'm'])}`, f.tallS)}
-      ${row(['體重', 'Weight'], `${about} <b>${f.kg}</b> ${S.variant === 'eleph' ? HP(['公噸', 'tonnes']) : HP(['公斤', 'kg'])}`, f.kgS)}
+      ${row(['體重', 'Weight'], `${about} <b>${f.kg}</b> ${kind === 'eleph' ? HP(['公噸', 'tonnes']) : HP(['公斤', 'kg'])}`, f.kgS)}
       ${row(['吃什麼', 'Food'], HP(f.eat), f.eatS)}
       ${row(['住在', 'Home'], HP(f.where))}
     </dl>
@@ -65,17 +73,17 @@ const V = {
     {name: ['肌肉', 'Muscles'], ids: ['fat', 'jawMuscle', 'neckMuscle', 'backMuscle', 'bellyMuscle', 'trunkMuscle', 'thighMuscle', 'calfMuscle', 'armMuscle']},
     {name: ['骨頭', 'Bones'], ids: ['skull', 'jaw', 'teeth', 'neckBones', 'spine', 'ribs', 'shoulder', 'armBones', 'hips', 'legBones', 'tailBones']},
     {name: ['肚子裡', 'Inside'], ids: ['brain', 'heart', 'lungs', 'windpipe', 'gullet', 'stomach', 'liver', 'gut', 'cecum', 'kidneys', 'footPad']},
-  ],
+  ].map((x) => ({...x, ids: own(x.ids)})),
   STACK: [
-    {name: ['整隻', 'Whole'], say: ['變回一整隻。', 'All back together.'], icon: ANIMAL_ICON.replace(/<\/?svg[^>]*>/g, '')},
+    {name: ['整隻', 'Whole'], say: ['變回一整隻。', 'All back together.'], icon: ANIMAL_ICONS[kind].replace(/<\/?svg[^>]*>/g, '')},
     {name: ['外面', 'Outside'], say: ['第一層，外面。', 'Layer one: the outside.'], icon: '<path d="M4 8.500c2.700 0 2.700-3 5.300-3s2.700 3 5.300 3 2.700-3 5.400-3M4 13.500c2.700 0 2.700-3 5.300-3s2.700 3 5.300 3 2.700-3 5.400-3M4 18.500c2.700 0 2.700-3 5.300-3s2.700 3 5.300 3 2.700-3 5.400-3"/>'},
     {name: ['肌肉', 'Muscles'], say: ['第二層，肌肉。', 'Layer two: muscles.'], icon: '<path d="M5 19c-1.5-5 .500-11 4-14l3 .500-.500 3-2 .800c-.500 1.7-.300 2.9.300 4 2-1.9 6-2 8 .200 2 2.3 1 5.5-2 6.2-3 .700-7 .800-10.8-.700z"/>'},
     {name: ['骨頭', 'Bones'], say: ['第三層，骨頭。', 'Layer three: bones.'], icon: '<path d="M8.5 13.5l5-5c-.700-1.7.200-3.5 2-3.5 1.2 0 2 .800 2.1 1.9 1.1.100 1.9.900 1.9 2.1 0 1.8-1.8 2.7-3.5 2l-5 5c.700 1.7-.200 3.5-2 3.5-1.2 0-2-.800-2.1-1.9C5.8 17.5 5 16.7 5 15.5c0-1.8 1.8-2.7 3.5-2z"/>'},
     {name: ['裡面', 'Inside'], say: ['第四層，肚子裡。', 'Layer four: inside the body.'], icon: '<path d="M12 20S4.5 15.5 4.5 9.8C4.5 7.2 6.4 5.5 8.5 5.5c1.5 0 2.8.800 3.5 2.2.700-1.4 2-2.2 3.5-2.2 2.1 0 4 1.7 4 4.3C19.5 15.5 12 20 12 20z"/>'},
   ],
-  LABEL_ORDER: ['baby', 'head', 'trunk', 'tusks', 'ears', 'back', 'arms', 'legs', 'belly', 'tail', 'claws', 'eyes', 'mouth',
+  LABEL_ORDER: own(['baby', 'head', 'trunk', 'tusks', 'ears', 'back', 'arms', 'legs', 'belly', 'tail', 'claws', 'eyes', 'mouth',
     'jawMuscle', 'neckMuscle', 'trunkMuscle', 'thighMuscle', 'backMuscle', 'armMuscle', 'calfMuscle', 'bellyMuscle', 'fat', 'skull', 'teeth', 'ribs', 'neckBones', 'legBones', 'armBones', 'hips', 'shoulder', 'jaw', 'spine', 'tailBones',
-    'heart', 'stomach', 'lungs', 'gut', 'brain', 'liver', 'cecum', 'kidneys', 'windpipe', 'gullet', 'footPad'],
+    'heart', 'stomach', 'lungs', 'gut', 'brain', 'liver', 'cecum', 'kidneys', 'windpipe', 'gullet', 'footPad']),
   XRAY_K: {head: 1, eyes: 0.6, ears: 1, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, trunk: 1, tusks: 0.4, claws: 0.2, baby: 0, fat: 1,
     backMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93, trunkMuscle: 0.9},
   sun: {pos: [4, 9, -9], ext: 8.5, intensity: 2.72, fill: 0.41, env: 0.58},
@@ -85,7 +93,7 @@ const V = {
   cam: {min: 1.4, max: 60, get home() { return phone() ? [0.80, 0.15, -0.58] : [0.60, 0.13, -0.79]; }, explode: [0.55, 0.26, -0.8], r: [2.1, 1.6], rh: [4.6, 2.0], target: (ex = 0) => [midX * (1 - ex), tall * 0.48 + 0.3 * ex, 0], tight: true},
   actions: [
     {id: 'walk', icon: ICONS.walk, label: ['走路', 'Walk']},
-    {id: 'best', icon: ICONS.best, label: ['站起來', 'Stand up']},
+    {id: 'best', icon: ICONS.best, label: K.best},
     {id: 'roar', icon: ICONS.roar, label: ['叫一聲', 'Call']},
     {id: 'baby', icon: ICONS.baby, label: ['寶寶', 'Baby']},
     {id: 'tall', icon: ICONS.size, label: ['比大小', 'Sizes']},
@@ -101,9 +109,8 @@ const V = {
     const {model, S, $, app, scene, THREE, sound, sayPair, setBtn, later} = ctx;
     babyOn = false;
     app.classList.add('wild');
-    let id0 = ORDER[0], K = KINDS[id0];
     const still = matchMedia('(prefers-reduced-motion: reduce)');
-    const F = {t: 0, amp: 1, wk: 0, ph: 0, wx: 0, act: null, ak: 0, rest: 2.2, mo: null, next: null, nest: 0, babyT: -1, baby: 0, walkM: 0, steps: 0, idleT: 0, ground: 1, breathe: 0};
+    const F = {t: 0, wk: 0, ph: 0, wx: 0, act: null, ak: 0, rest: 2.2, nest: 0, babyT: -1, baby: 0, walkM: 0, steps: 0, idleT: 0};
     const H = () => model.B.H, U1 = () => model.B.d.S;
     const pv = new THREE.Vector3();
 
@@ -136,7 +143,7 @@ const V = {
     scene.add(place.root, env.root, prints.mesh, pool, drops.mesh, tree);
     const zoomOf = () => Math.min(1.35, Math.max(0.42, (U1() / 4) ** 0.5));
     const clearOf = (B) => { let z = 0; const p = B.d.skin.p; for (let i = 2; i < p.length; i += 9) z = Math.max(z, p[i]); return z + 0.25; }; // 植物離身體多遠
-    const setPlace = () => place.set(S.variant, K.land, K.plant, clearOf(model.B), null);
+    place.set(kind, K.land, K.plant, clearOf(model.B), null);
     env.set(K.land, zoomOf());
     env.mix(1);
     scene.environment = env.lightMap(ctx.renderer, K.land);
@@ -150,7 +157,6 @@ const V = {
       Object.assign(V.cam, {r: [Math.max(1.85, tall * 0.5 + 0.62), 1.6], rh: [phone() ? Math.max(3.75, (hi - lo) * 0.44) : 4.9, 2.0]}); // 手機窄，身體長的要站遠一點，鼻子和尾巴才不會碰到邊
     };
     frame();
-    setPlace();
 
     // 橫直切換後依新寬度重新取景。看部位特寫時保留使用者的鏡頭。
     let narrow = phone();
@@ -158,126 +164,10 @@ const V = {
       if (narrow === phone()) return;
       narrow = phone();
       frame();
-      if (!S.selected && !S.layer && !F.tall && !F.mo) ctx.goHome();
+      if (!S.selected && !S.layer && !F.tall) ctx.goHome();
     }, ctx.sig);
 
-    // ---- 換一種 ----
-    $('#extraTop').innerHTML = `<div class="vrow kinds"><div class="variant" id="variant" role="group"><span class="seg-ind"></span>${ORDER.map((id) => `<button data-v="${id}"${id === ORDER[0] ? ' class="on"' : ''}><span></span></button>`).join('')}</div></div>`;
-    const kindBtns = [...app.querySelectorAll('#variant button')];
-    const moveInd = () => {
-      const g = $('#variant'), on = g.querySelector('button.on'), ind = g.querySelector('.seg-ind');
-      ind.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
-      ind.style.width = on.offsetWidth + 'px';
-      ind.style.height = on.offsetHeight + 'px';
-      const box = g.parentElement;
-      box.scrollTo({left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: still.matches ? 'auto' : 'smooth'});
-    };
-    let want = ORDER[0];
-    const settled = () => F.amp < 0.03 && F.wk < 0.02;
-    const setKind = async (id, {quiet = false, quick = false} = {}) => {
-      if (id === want) return;
-      want = id;
-      $('#hint').classList.add('gone');
-      for (const b of kindBtns) {
-        b.classList.toggle('on', b.dataset.v === id);
-        b.setAttribute('aria-pressed', b.dataset.v === id);
-        b.classList.toggle('busy', b.dataset.v === id);
-      }
-      moveInd();
-      let B;
-      try {
-        B = await model.load(id);
-        if (B.from !== S.variant) B.pair = await model.pairFor(S.variant, id); // 等的時候已經換成別種了
-      } catch {
-        // 下載失敗：按鈕跳回原來那一種
-        if (want !== id) return;
-        want = S.variant;
-        for (const b of kindBtns) b.classList.remove('busy'), b.classList.toggle('on', b.dataset.v === want), b.setAttribute('aria-pressed', b.dataset.v === want);
-        moveInd();
-        sayPair('網路好像斷了，再按一次看看。', 'The connection dropped. Try again.');
-        return;
-      }
-      for (const b of kindBtns) if (b.dataset.v === id) b.classList.remove('busy');
-      if (want !== id || F.dead) return; // 等的時候又按了別種
-      if (F.walk) stopWalk();
-      F.act = F.do = null;
-      if (babyOn) setBaby(false);
-      F.next = {id, B, quiet, quick};
-      if (!F.mo && (settled() || quick || still.matches)) startKind(); // 走到一半、正在做動作：先站好再變
-      sound.whoosh(true);
-    };
-    // 從現在這隻慢慢變成下一隻，大小照真的比例：
-    // 換成小的，先原地縮小，鏡頭再靠近；換成大的，鏡頭先退遠，再看牠長大。（鏡頭遠近＝動物和地面一起縮放）
-    const startKind = () => {
-      const {id, B: got, quiet, quick} = F.next, B = got.B;
-      if (got.from !== S.variant) { // 對應表是別一對的：重新拿（已經下載過，馬上就好）
-        F.next = null;
-        if (id === S.variant) return;
-        model.pairFor(S.variant, id).then((pair) => { if (!F.dead && want === id) F.next = {id, B: {B, pair, from: S.variant}, quiet, quick}; }).catch(() => {});
-        return;
-      }
-      F.next = null;
-      if (id === S.variant) return;
-      const u0 = U1(), r = u0 / B.d.S; // 新的這隻是舊的幾倍大
-      K = KINDS[id];
-      S.variant = id;
-      F.act = F.do = null;
-      F.wk = 0;
-      prints.clear();
-      model.rig.solve(pose0());
-      model.morphStart(B, got.pair);
-      env.set(K.land, zoomOf());
-      frame();
-      const far = Math.min(1, Math.abs(Math.log(r)) / 1.6);
-      F.mo = {t: 0, r: Math.min(r, 1 / r), grow: r > 1, morph: 1.3 + 0.6 * far, fly: 0.2 + 0.9 * far, hold: 0.1 + 0.25 * far, set: false};
-      if (still.matches || quick) endKind();
-      if (S.selected) ctx.select(null);
-      ctx.renderTexts();
-      F.walkM = F.steps = 0;
-      later(() => !S.layer && !F.tall && !S.selected && ctx.goHome(), 60);
-      if (!quiet) later(() => S.variant === id && sayPair(...K.hi), 350);
-    };
-    const newGround = () => {
-      if (F.mo.set) return;
-      F.mo.set = true;
-      scene.environment = env.lightMap(ctx.renderer, K.land);
-      setPlace();
-    };
-    const endKind = () => {
-      if (!F.mo) return;
-      newGround();
-      model.morphStep(1);
-      model.morphEnd();
-      model.root.scale.setScalar(1);
-      place.root.scale.setScalar(1);
-      F.ground = 1;
-      env.mix(1);
-      F.mo = null;
-      F.rest = 0.9;
-    };
-    const stepKind = (dt) => {
-      const m = F.mo;
-      m.t += Math.min(dt, 0.05) * (F.next ? 3 : 1); // 又按了別種：快一點變完
-      const flyAt = m.grow ? 0 : m.morph + m.hold, morphAt = m.grow ? m.fly + m.hold * 0.5 : 0;
-      const fly = smooth(clamp01((m.t - flyAt) / m.fly)), e = smooth(clamp01((m.t - morphAt) / m.morph));
-      const at = (k) => m.r ** k;
-      model.morphStep(e);
-      env.mix(e);
-      if (e >= 0.5) newGround();
-      model.root.scale.setScalar(m.grow ? at(fly - e) : at(e - fly));
-      place.root.scale.setScalar(m.grow ? (m.set ? 1 : at(fly)) : m.set ? at(1 - fly) : 1);
-      F.ground = smooth(clamp01((Math.abs(e - 0.5) - 0.04) / 0.3)); // 樹在中間換：舊的收掉、新的長出來
-      if (m.t >= m.morph + m.fly + m.hold) endKind();
-    };
-    for (const b of kindBtns)
-      b.addEventListener('click', () => {
-        sound.unlock();
-        sound.pop(560 + kindBtns.indexOf(b) * 70);
-        if (F.tall) handlers.tall();
-        setKind(b.dataset.v);
-      });
-
-    // ---- 比大小：四隻和一個小朋友照真的比例站在一起，點哪一隻就換成那一隻 ----
+    // ---- 比大小：四隻和一個小朋友照真的比例站在一起，點哪一隻就走進牠那一頁 ----
     const SC = 1, line = new THREE.Group(); // 1 公尺＝1 單位
     line.visible = false;
     scene.add(line);
@@ -325,14 +215,13 @@ const V = {
         for (const g of Object.values(group)) g.userData.t = 0;
         const asp = innerWidth / innerHeight, slim = asp < 0.9, w = slim ? 6.6 : 16;
         F.slim = slim;
-        ctx.look(slim ? [0, 1.5, 0.8] : [0.35, 1.6, 0], Math.max(slim ? 14 : 12, w / (2 * Math.tan((16 * Math.PI) / 180) * Math.min(asp, 1.7))), slim ? [0.10, 0.52, -1] : [0.10, 0.30, -1]);
+        ctx.look(slim ? [0, 1.5, 0.8] : [1.05, 1.6, 0], Math.max(slim ? 14 : 12, w / (2 * Math.tan((16 * Math.PI) / 180) * Math.min(asp, 1.7))), slim ? [0.10, 0.52, -1] : [0.10, 0.30, -1]);
       } else ctx.goHome();
     };
     const pickTall = (id) => {
       sound.pop(620);
-      setTall(false);
-      if (id === want) sayPair(...K.hi);
-      else setKind(id, {quick: true}); // 剛剛就看著牠，直接換，不用再從上一隻變
+      if (id === kind) setTall(false), sayPair(...K.hi);
+      else location.hash = id; // 剛剛排隊的時候已經下載好了，很快就到
     };
     for (const b of names.querySelectorAll(':scope > button')) b.addEventListener('click', () => pickTall(b.dataset.k));
     const tray = new THREE.Raycaster(), tp = new THREE.Vector2();
@@ -351,8 +240,8 @@ const V = {
     // ---- 寶寶：站在大人前腳旁邊，照真的大小 ----
     const babyAt = new THREE.Vector3();
     const layBaby = () => {
-      const B = model.B, len = K.baby * U1(), z = -(Math.abs(B.d.joints[22][2]) + len * 0.34 + (S.variant === 'eleph' ? 0.75 : 0.62));
-      babyAt.set(B.d.joints[22][0] + len * 0.12 + (S.variant === 'eleph' ? 0.7 : 0.55), 0, z);
+      const B = model.B, len = K.baby * U1(), z = -(Math.abs(B.d.joints[22][2]) + len * 0.34 + (kind === 'eleph' ? 0.75 : 0.62));
+      babyAt.set(B.d.joints[22][0] + len * 0.12 + (kind === 'eleph' ? 0.7 : 0.55), 0, z);
       F.babyLen = len;
     };
     const setBaby = (on) => {
@@ -394,7 +283,6 @@ const V = {
     };
     const handlers = {
       tall: () => {
-        endKind();
         if (F.tall) return setTall(false);
         if (S.layer) ctx.setLayer(0);
         if (S.xray) app.querySelector('[data-act="xray"]').click();
@@ -407,7 +295,6 @@ const V = {
         sayPair('比比看，誰最大？誰最小？大象的肩膀大約 3 公尺高，卡皮巴拉只到小朋友的腰。', 'Who is biggest? Who is smallest? An elephant’s shoulder is about 3 meters high. A capybara only comes up to a child’s waist.');
       },
       walk: () => {
-        endKind();
         if (F.walk) {
           stopWalk();
           sound.boop();
@@ -426,23 +313,20 @@ const V = {
         sayPair(...K.walk);
       },
       roar: () => {
-        endKind();
         leave();
-        F.do = {A: CALL[S.variant], roar: true};
-        sayPair(...CRY[S.variant]);
+        F.do = {A: CALL[kind], roar: true};
+        sayPair(...CRY[kind]);
       },
       best: () => {
-        endKind();
         leave();
         if (S.selected) ctx.select(null);
         if (F.walk) stopWalk();
         if (babyOn) (setBaby(false), ctx.goHome());
-        F.do = {A: BEST[S.variant], best: true};
+        F.do = {A: BEST[kind], best: true};
         sayPair(...K.go);
       },
       baby: () => {
         const on = !babyOn;
-        endKind();
         leave();
         if (F.walk) stopWalk();
         F.do = null;
@@ -460,40 +344,38 @@ const V = {
     };
 
     const startAct = (id, side) => {
-      if (still.matches || F.walk || F.mo || F.next || F.tall || babyOn || F.act?.big) return;
+      if (still.matches || F.walk || F.tall || babyOn || F.act?.big) return;
       F.act = {A: ACTS[id], id, t: 0, s: side || (Math.random() < 0.5 ? -1 : 1)};
       F.lastAct = id;
     };
-    if (location.protocol === 'file:') window.__act = (id, s = 1, t = 0) => ((F.act = {A: ACTS[id] || (id === 'roar' ? CALL[S.variant] : BEST[S.variant]), id, t, s, big: true, hold: t > 0}), (F.ak = 1)); // 本機檢查動作用
-    if (location.protocol === 'file:') (window.__F = F), (window.__m = model), (window.__kind = (id) => setKind(id, {quiet: true, quick: true})), (window.__look = (...a) => ctx.look(...a));
+    if (location.protocol === 'file:') window.__act = (id, s = 1, t = 0) => ((F.act = {A: ACTS[id] || (id === 'roar' ? CALL[kind] : BEST[kind]), id, t, s, big: true, hold: t > 0}), (F.ak = 1)); // 本機檢查動作用
+    if (location.protocol === 'file:') (window.__F = F), (window.__m = model), (window.__look = (...a) => ctx.look(...a));
 
     const PRT = {bear: [1.05, 1.0, 3, 3], capy: [0.62, 0.56, 2, 2], eleph: [0.64, 0.70, 4, 4], chimp: [1.05, 0.72, 6, 5]}; // 腳印：[後腳多大, 前腳多大, 後腳形狀, 前腳形狀]
     const printC = new THREE.Color(), printN = new THREE.Color('#0a1020');
     /** 這一格的姿勢 */
     const pose = (dt, flat) => {
-      const P = pose0(), G = GAIT[S.variant], R = REACH[S.variant], h = H(), kind = S.variant, wob = still.matches ? 0 : 1;
+      const P = pose0(), G = GAIT[kind], R = REACH[kind], h = H(), wob = still.matches ? 0 : 1;
       if (F.walk && (S.layer || F.tall || babyOn)) stopWalk();
-      const stop = F.mo || F.next;
-      F.amp = Math.abs((stop ? 0 : 1) - F.amp) < 0.01 ? (stop ? 0 : 1) : approach(F.amp, stop ? 0 : 1, stop ? 7 : 2.2, dt);
-      const go = F.walk && !stop ? 1 : 0;
-      F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, stop ? 9 : 2.6, dt);
+      const go = F.walk ? 1 : 0;
+      F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, 2.6, dt);
       const w = F.wk * flat * wob;
       // 按了絕招／叫一聲：站好就開始
-      if (F.do && !stop && (F.do.roar || F.wk < 0.05)) {
+      if (F.do && (F.do.roar || F.wk < 0.05)) {
         F.act = {A: F.do.A, t: 0, s: Math.random() < 0.5 ? -1 : 1, big: true, roar: F.do.roar, n: 0};
         F.do = null;
         F.rest = 1.6;
         if (F.act.roar) sound.animal(kind);
         else if (kind === 'bear' && !still.matches) frameStand();
       }
-      const calm = !F.walk && F.wk < 0.05 && !stop && !F.tall && !babyOn && wob && flat > 0.999;
+      const calm = !F.walk && F.wk < 0.05 && !F.tall && !babyOn && wob && flat > 0.999;
       if (calm && !F.act && (F.rest -= dt) < 0) {
         const list = IDLE[kind].filter((id) => id !== F.lastAct && (!S.selected || id === 'look'));
         startAct(list[(Math.random() * list.length) | 0] || 'look');
         F.rest = 0.8 + Math.random() * 1.8;
       }
       if (F.act) {
-        const a = F.act, okay = a.big ? !stop && flat > 0.5 : calm;
+        const a = F.act, okay = a.big ? flat > 0.5 : calm;
         if (!a.hold) a.t += dt * (wob || 1);
         F.ak = approach(F.ak, okay ? 1 : 0, 10, dt);
         if (a.hold) F.ak = 1;
@@ -547,14 +429,14 @@ const V = {
         P.hr -= 0.12 * e;
         if (kind === 'eleph') { P.kp += (0.42 + 0.06 * n) * e; P.ky += (0.55 + 0.10 * Math.sin(T * 0.9)) * e; P.kc += 0.25 * n * e; P.earF += 0.2 * e; } // 象媽媽用鼻子摸摸小象
       }
-      scalePose(P, flat * F.amp);
+      scalePose(P, flat);
       return P;
     };
     const inner = model.pieces.filter((p) => ctx.layerOf[p.id] > 1 && p.id !== 'teeth');
     const tip = new THREE.Vector3(), root = new THREE.Vector3(), dir = new THREE.Vector3(), one = new THREE.Vector3();
     /** 拿手好戲的道具：水豚的池子、大象噴的水、黑猩猩敲的樹根 */
     const props = (dt, vis, night) => {
-      const a = F.act?.A === BEST[S.variant] ? F.act : null, kind = S.variant, k = a ? sm(a.t / 0.6) * sm((a.A.d + 0.2 - a.t) / 0.8) * F.ak : 0;
+      const a = F.act?.A === BEST[kind] ? F.act : null, k = a ? sm(a.t / 0.6) * sm((a.A.d + 0.2 - a.t) / 0.8) * F.ak : 0;
       F.prop = a?.hold ? k : approach(F.prop || 0, k, 9, dt);
       const e = F.prop * vis, wob = still.matches ? 0 : 1;
       // 水池
@@ -568,7 +450,7 @@ const V = {
         u.uK.value = Math.min(1, e * 2); u.uT.value = F.t * wob; u.uN.value = night; u.uA.value = F.sink;
         u.uB.value.set(-1.5, 0, 2.3, 0.85);
       }
-      if (!F.mo && !F.tall) model.root.position.y = -DIVE * F.sink * flatK;
+      if (!F.tall) model.root.position.y = -DIVE * F.sink * flatK;
       model.U.uWet.value = approach(model.U.uWet.value, F.sink > 0.5 ? 1 : 0, F.sink > 0.5 ? 5 : 0.35, dt);
       if (a && kind === 'capy') {
         if (a.t > 1.5 && !a.p1) (a.p1 = 1), sound.splash(1.2), splash(0.6, 90);
@@ -598,35 +480,31 @@ const V = {
 
     return {
       handlers,
+      ownView: () => !!F.tall, // 比大小的時候鏡頭自己管
       ownsPick: () => {
         const v = F.ownUp;
         F.ownUp = false;
         return v;
       },
       onPick: (id) => {
-        if (id === 'windpipe') return sound.animal(S.variant);
+        if (id === 'windpipe') return sound.animal(kind);
         if (id === 'baby') return chirp();
-        const kind = S.variant, a = {head: 'look', eyes: 'look', mouth: 'yawn', teeth: 'yawn', ears: kind === 'eleph' ? 'flap' : 'ears', tail: 'shake', legs: 'stretch', arms: kind === 'chimp' ? 'scratch' : 'step', claws: 'step', back: 'stretch', belly: kind === 'chimp' ? 'scratch' : 'shake'}[id];
+        const a = {head: 'look', eyes: 'look', mouth: 'yawn', teeth: 'yawn', ears: kind === 'eleph' ? 'flap' : 'ears', tail: 'shake', legs: 'stretch', arms: kind === 'chimp' ? 'scratch' : 'step', claws: 'step', back: 'stretch', belly: kind === 'chimp' ? 'scratch' : 'shake'}[id];
         if (a && !S.layer) startAct(kind === 'eleph' && a === 'shake' ? 'flap' : kind === 'eleph' && a === 'stretch' ? 'step' : a);
         else if (['trunk', 'tusks'].includes(id) && !S.layer && !F.walk && !babyOn) startAct('curl');
       },
       renderTexts() {
-        for (const b of kindBtns) b.firstElementChild.innerHTML = HP(KINDS[b.dataset.v].short);
-        $('#variant').setAttribute('aria-label', L('換一種動物', 'Choose an animal'));
         for (const b of names.querySelectorAll(':scope > button')) (b.querySelector(':scope > b').innerHTML = HP(KINDS[b.dataset.k].short)), (b.querySelector(':scope > span').innerHTML = `${KINDS[b.dataset.k].len}<u> ${HP(['公尺', 'm'])}</u>`);
         names.querySelector('.kid > b').innerHTML = HP(['小朋友', 'A child']);
         setBtn('best', false, K.best);
-        requestAnimationFrame(moveInd);
       },
       update(dt, ex) {
         F.t += dt;
         const flat = 1 - clamp01(ex * 3), wob = still.matches ? 0 : 1, night = smooth(S.nightK || 0);
-        if (F.mo) stepKind(dt);
-        if (!F.mo && F.next && settled()) startKind();
 
         // ---- 比大小 ----
         if (F.tall) {
-          if (S.layer || S.xray || ex > 0.002) setTall(false);
+          if (S.layer || S.xray) setTall(false);
           const cam = ctx.camera, r = ctx.canvas.getBoundingClientRect(), at = F.slim ? SLIM : WIDE;
           const put = (el, x, y, z) => {
             pv.set(x, y, z).project(cam);
@@ -665,7 +543,7 @@ const V = {
         flatK = flat;
         if (!F.tall) model.rig.solve(pose(dt, flat));
         if (F.standView) {
-          if (F.tall || babyOn || S.selected || S.layer || F.mo || F.next || S.variant !== 'bear') cancelStand();
+          if (F.tall || babyOn || S.selected || S.layer) cancelStand();
           else if (F.act?.A !== BEST.bear || F.act.t >= 5.46) {
             const {at, dist, dir} = F.standView;
             ctx.look(at, dist, dir);
@@ -688,12 +566,12 @@ const V = {
         // ---- 寶寶 ----
         if (babyOn) {
           F.babyT += dt;
-          const bb = model.baby, T = F.t, hop = wob * Math.max(0, Math.sin(T * 0.75)) ** 8, P = pose0(), R = REACH[S.variant], h = H();
+          const bb = model.baby, T = F.t, hop = wob * Math.max(0, Math.sin(T * 0.75)) ** 8, P = pose0(), R = REACH[kind], h = H();
           bb.body.position.copy(babyAt);
           bb.body.rotation.y = 0.50 + 0.16 * Math.sin(T * 0.4) * wob;
           // 抬頭看大人，叫幾聲，踏踏腳
           const cry = wob * Math.max(0, Math.sin(T * 0.62 + 1)) ** 8;
-          P.np = (0.16 + 0.10 * Math.sin(T * 1.1) * wob) * (S.variant === 'eleph' ? 0.6 : 1);
+          P.np = (0.16 + 0.10 * Math.sin(T * 1.1) * wob) * (kind === 'eleph' ? 0.6 : 1);
           P.hp = 0.08;
           P.ny = -0.50 * R.turn + 0.35 * R.turn * Math.sin(T * 0.7) * wob;
           P.hr = 0.14 * Math.sin(T * 1.7) * wob;
@@ -701,7 +579,7 @@ const V = {
           P.ty = 0.2 * Math.sin(T * 1.3) * wob;
           P.breath = Math.sin(T * 2.4) * wob;
           P.earR = (0.10 * Math.sin(T * 1.9) + 0.3 * hop) * wob; P.earL = (0.10 * Math.sin(T * 1.7 + 1) + 0.3 * hop) * wob;
-          if (S.variant === 'eleph') { P.kq = T * 2.6; P.kw = 0.22 * wob; P.kp = 0.35 + 0.35 * Math.sin(T * 0.9) * wob; P.kc = 0.6 * Math.sin(T * 1.3) * wob; P.ky = 0.3 * Math.sin(T * 1.1) * wob; P.earF = 0.25 + 0.2 * Math.sin(T * 2.2) * wob; }
+          if (kind === 'eleph') { P.kq = T * 2.6; P.kw = 0.22 * wob; P.kp = 0.35 + 0.35 * Math.sin(T * 0.9) * wob; P.kc = 0.6 * Math.sin(T * 1.3) * wob; P.ky = 0.3 * Math.sin(T * 1.1) * wob; P.earF = 0.25 + 0.2 * Math.sin(T * 2.2) * wob; }
           P.y = -0.03 * h * Math.abs(Math.sin(T * 9)) * hop;
           P.z = 0.025 * h * Math.sin(T * 2.2) * wob;
           for (const [i, q] of [[1, 1], [3, -1]]) P.legs[i].y = 0.14 * h * Math.max(0, q * Math.sin(T * 9)) * hop;
@@ -718,9 +596,9 @@ const V = {
         moon.intensity = 4.2 * night;
         setDay(1 - night);
         rim.intensity = 1.46 - 0.72 * night;
-        place.update((1 - clamp01(ex * 6)) * (F.tall ? 0 : 1) * F.ground, 0, F.wx, ctx.camera.position, ctx.controls.target, wob ? F.t : 0);
-        env.update({k: vis, night, t: wob ? F.t : 0, camera: ctx.camera, dolly: F.mo ? model.root.scale.x : 1, sun: sunDir, walk: F.wx});
-        prints.update(F.wx, dt, env.u.uK.value * F.ground * 0.62, printC.set(PRINT[K.land]).lerp(printN, night));
+        place.update((1 - clamp01(ex * 6)) * (F.tall ? 0 : 1), 0, F.wx, ctx.camera.position, ctx.controls.target, wob ? F.t : 0);
+        env.update({k: vis, night, t: wob ? F.t : 0, camera: ctx.camera, dolly: 1, sun: sunDir, walk: F.wx});
+        prints.update(F.wx, dt, env.u.uK.value * 0.62, printC.set(PRINT[K.land]).lerp(printN, night));
         props(dt, 1 - clamp01(ex * 4), night);
         ffm.uniforms.uT.value = F.t;
         ffm.uniforms.uH.value = ctx.canvas.height;
@@ -746,4 +624,6 @@ const V = {
     };
   },
 };
-export default V;
+return V;
+}
+export default Object.fromEntries(ORDER.map((id) => [id, makeAnimal(id)]));

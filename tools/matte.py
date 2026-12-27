@@ -1,11 +1,11 @@
-# 首頁的四張去背圖：同一個角度在黑底、白底各拍一張（tools/hero.mjs），相減算出透明度。
+# 首頁的去背圖：同一個角度在黑底、白底各拍一張（tools/hero.mjs），相減算出透明度。
 # 用法：node tools/hero.mjs 黑底資料夾 '#000000' light；node tools/hero.mjs 白底資料夾 '#ffffff' light
 #       python3 tools/matte.py 黑底資料夾 白底資料夾 kit/img
 import sys
 from PIL import Image, ImageChops, ImageMath
 
 black, white, out = sys.argv[1:4]  # 後面可以再加名字，只做那幾張
-for v in sys.argv[4:] or ('bus', 'plane', 'car', 'train', 'penguin'):
+for v in sys.argv[4:] or ('bus', 'plane', 'car', 'train', 'penguin', 'dino', 'bear', 'capy', 'eleph', 'chimp'):
     b = Image.open(f'{black}/{v}_light.png').convert('RGB')
     w = Image.open(f'{white}/{v}_light.png').convert('RGB')
     top = max(w.getpixel((2, 2)))  # 白底拍出來不是純白（色調映射）
