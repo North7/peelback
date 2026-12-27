@@ -245,13 +245,14 @@ export async function startIntro({vehicles, catalog, onDone, alive}) {
   };
 
   // ---------- 場景（和網站同一套光：色調、環境光、太陽、接觸陰影） ----------
-  const renderer = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); // 全畫面後製很吃效能，解析度上限壓低一點
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.debug.checkShaderErrors = location.search.includes('perf'); // 逐個檢查著色器會讓主執行緒停下來等顯示卡
   renderer.localClippingEnabled = true;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 4000);
@@ -560,7 +561,11 @@ export async function startIntro({vehicles, catalog, onDone, alive}) {
     const culled = [];
     scene.traverse((o) => (o.isMesh || o.isPoints) && o.frustumCulled && (culled.push(o), (o.frustumCulled = false)));
     // 平行編譯（瀏覽器支援的話不會卡住主執行緒），再真的畫一次，把模型資料送進顯示卡
-    await renderer.compileAsync(scene, camera);
+    // 要先指到後製用的畫面再編譯：直接對著畫布編，編出來的是另一套，真的畫的時候又要全部重編
+    renderer.setRenderTarget(composer.readBuffer);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await compiled;
     if (gone()) return bail();
     composer.render(0.016);
     for (const o of culled) o.frustumCulled = true;

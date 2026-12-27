@@ -13,6 +13,18 @@ const t2s = OpenCC.Converter({from: 'tw', to: 'cn'});
 
 // 台灣讀音（教育部重編國語辭典）和 pinyin-pro 預設不同、或它判錯的詞。key 用簡體，值是空白分隔的拼音。
 customPinyin({
+  // 大動物（2026-12-27）
+  只到小朋友: 'zhǐ dào xiǎo péng yǒu',
+  只剩几节: 'zhǐ shèng jǐ jié',
+  只露出: 'zhǐ lù chū',
+  有人为了: 'yǒu rén wèi le',
+  长的是指甲: 'zhǎng de shì zhǐ jiǎ',
+  长在: 'zhǎng zài',
+  再长一根: 'zài zhǎng yì gēn',
+  长到这么: 'zhǎng dào zhè me',
+  都在长: 'dōu zài zhǎng',
+  跳得慢: 'tiào de màn',
+  抓得准: 'zhuā de zhǔn',
   // 恐龍（2026-12-23）
   只擡: 'zhǐ tái', // 「抬」轉簡體會變成「擡」
   吃得到地上: 'chī de dào dì shàng',
@@ -470,7 +482,7 @@ function toZhuyin(py) {
 }
 
 {
-  const FILES = ['kit', 'bus', 'plane', 'car', 'train', 'penguin', 'dino'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
+  const FILES = ['kit', 'bus', 'plane', 'car', 'train', 'penguin', 'dino', 'animal'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && f !== 'model.js').map((f) => `${d}/${f}`));
 // 收集原始碼裡所有中文字串（去掉註解）
 const CJK = /[㐀-鿿]+/g;
 const runs = new Set();

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 把一台車（bus/、plane/…）打包成兩個檔案：
+//   public/index.html         網站：網頁很小，程式是旁邊的 assets/app-雜湊.js（內容沒變就用快取，不用每次重新下載）
 //   dist/<name>.html          完整的離線網頁（three.js 包在裡面，直接用瀏覽器開）
 //   dist/<name>.artifact.html 給 Claude 頁面發佈用（不含 <html>/<head>/<body>，外層由平台包）
 // node tools/build.mjs            全部
@@ -7,6 +8,7 @@
 // esbuild 和 three 借用 teardown 技能的 node_modules，這個專案本身不用 npm install。
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 
@@ -34,7 +36,7 @@ const bundle = (split) =>
     outdir: path.join(ROOT, 'dist'),
     assetNames: 'assets/[name]-[hash]',
     publicPath: './',
-    loader: split ? {'.bin': 'file', '.jpg': 'file', '.png': 'dataurl', '.webp': 'dataurl'} : {'.bin': 'binary', '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl'},
+    loader: split ? {'.bin': 'file', '.jpg': 'file', '.png': 'file', '.webp': 'dataurl'} : {'.bin': 'binary', '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl'},
     // CAR_ASSET=asset_toy 之類：換汽車用的車身檔（比較不同版本用）
     plugins: process.env.CAR_ASSET ? [{name: 'car-asset', setup(b) {
       b.onResolve({filter: /^\.\/asset\//}, (a) => a.importer.includes('/car/') ? {path: path.join(ROOT, 'car', process.env.CAR_ASSET, a.path.slice(8))} : undefined);
@@ -56,7 +58,7 @@ const {MODELS, LICENSES, CHANGED, UNOFFICIAL, ext} = await import('../kit/credit
 // 沒有這些時 LINE 會抓頁面上第一段字，抓到的是載入畫面的「0%」。#intro 和首頁是同一頁，# 後面不會送到伺服器，兩個網址都吃這一份。
 // 不寫 og:url：寫了的話 LINE、Facebook 會把加了 ?v=2 的網址也導回首頁那份舊的快取
 const SITE = 'https://peelback.aronlab.dev/';
-const DESC = '公車、飛機、汽車、高鐵、企鵝、恐龍，照真實的尺寸做成 3D。點一下一層一層拆開，看看裡面有什麼；零件名字有中文、英文和注音。';
+const DESC = '公車、飛機、汽車、高鐵、企鵝、恐龍、北極熊、大象，照真實的尺寸做成 3D。點一下一層一層拆開，看看裡面有什麼；零件名字有中文、英文和注音。';
 const OG_V = fs.existsSync(path.join(ROOT, 'public/og.png')) ? fs.statSync(path.join(ROOT, 'public/og.png')).mtimeMs.toFixed(0).slice(-8) : '1';
 const SHARE = [
   `<meta name="description" content="${DESC}">`,
@@ -75,10 +77,16 @@ const BOOT_THEME = `<script>try{document.documentElement.dataset.theme=localStor
 const ICONLINK = `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(FAVICON)}"><meta name="theme-color" content="#070808">`;
 const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700;800&display=swap">';
 
-const page = (js) => `<title>${TITLE}</title>
+// 網站的程式放在旁邊的檔案。剛部署的那幾秒檔案可能還沒到齊、還被快取住壞的：換一個網址（加 ?r=）再試，和 kit/load.js 同一招
+const boot = (src) => `const go = (u, w) => import(u).catch((e) => {
+  if (!w.length) { console.error(e); document.querySelector('.loading')?.replaceChildren(Object.assign(document.createElement('p'), {className: 'load-err', textContent: '載入失敗，請檢查網路後重新整理。'})); return; }
+  setTimeout(() => go('${src}?r=' + Date.now().toString(36), w.slice(1)), w[0]);
+});
+go('${src}', [300, 1500, 4000]);`;
+const page = (js, head = '') => `<title>${TITLE}</title>
 ${ICONLINK}
 ${SHARE}
-${BOOT_THEME}
+${BOOT_THEME}${head}
 <meta name="claude:viewport-fit-sides" content="cover">
 ${FONTS}
 <style>
@@ -99,19 +107,24 @@ ${inner.replace('<div id="app">', '</head>\n<body>\n<div id="app">')}</body>
 </html>
 `;
 const full = wrap(page(js));
+const appName = `app-${crypto.createHash('sha256').update(js).digest('hex').slice(0, 8)}.js`;
+const site = wrap(page(boot(`./assets/${appName}`), `\n<link rel="modulepreload" href="./assets/${appName}">`));
 fs.mkdirSync(path.join(ROOT, 'dist/assets'), {recursive: true});
 const tag = process.env.CAR_ASSET ? '.' + process.env.CAR_ASSET : '';
 fs.writeFileSync(path.join(ROOT, `dist/${name}${tag}.html`), full);
 fs.writeFileSync(path.join(ROOT, `dist/${name}${tag}.inline.html`), wrap(page(jsInline)));
 fs.writeFileSync(path.join(ROOT, `dist/${name}${tag}.artifact.html`), page(jsInline));
 // 網站：public/index.html＋public/assets/（舊的、這次沒用到的檔案刪掉）
-const keep = new Set(assets.map((f) => path.basename(f.path)));
+const keep = new Set([...assets.map((f) => path.basename(f.path)), appName]);
 for (const dir of ['dist/assets', 'public/assets']) {
   fs.mkdirSync(path.join(ROOT, dir), {recursive: true});
   for (const f of fs.readdirSync(path.join(ROOT, dir))) if (!keep.has(f)) fs.rmSync(path.join(ROOT, dir, f));
   for (const f of assets) fs.writeFileSync(path.join(ROOT, dir, path.basename(f.path)), f.contents);
 }
-if (!tag) fs.writeFileSync(path.join(ROOT, 'public/index.html'), full);
+if (!tag) {
+  fs.writeFileSync(path.join(ROOT, 'public/assets', appName), js);
+  fs.writeFileSync(path.join(ROOT, 'public/index.html'), site);
+}
 // 來源與授權（https://peelback.aronlab.dev/credits）：借用的模型、程式庫的授權全文，名單在 kit/credits.js
 {
   const both = ([zh, en]) => `<p>${zh}<br><span lang="en">${en}</span></p>`;
@@ -142,7 +155,7 @@ ${both(['CC BY-NC 的模型只能用在非商業的地方。', 'Models under CC 
 <h2>飛機塗裝 <span lang="en">Airplane livery</span></h2>
 ${both(['「空山金」是藝術家空山基和星宇航空合作的設計，這裡照實機照片重畫。', 'Airsorayama Gold was designed by artist Hajime Sorayama with STARLUX; it is redrawn here from photos.'])}
 <h2>自己做的 <span lang="en">Made for this site</span></h2>
-${both(['公車的外殼和座椅、六種企鵝、六種恐龍、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the six penguins, the six dinosaurs, the sounds and all other generated parts are by Aron.'])}
+${both(['公車的外殼和座椅、六種企鵝、六種恐龍、四種大動物、音效，以及其他用程式畫的零件，都是 Aron 做的。', 'The bus body and seats, the six penguins, the six dinosaurs, the four big animals, the sounds and all other generated parts are by Aron.'])}
 <h2>程式庫 <span lang="en">Software</span></h2>
 <p>three.js</p><pre>${mit}</pre>
 <p>fflate</p><pre>${fflate.replace(/</g, '&lt;')}</pre>

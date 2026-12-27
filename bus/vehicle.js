@@ -27,6 +27,8 @@ export default {
   variants: [{id: 'diesel'}, {id: 'ev'}],
   present: (id, v) => hasPart(id, v),
   build: buildBus,
+  stillShadow: true, // 停著時影子不用重畫（會動的零件都是移動、旋轉，看得出來）
+  innerSpin: ['engine', 'radiator'],
   preload, // 點進來時先下載這台的 3D 資料
   subtitle: (S) => (S.variant === 'ev' ? ['台北客運・電動低地板公車', 'Taipei Bus · electric low-floor bus'] : ['台北客運・日野低地板公車', 'Taipei Bus · Hino low-floor bus']),
   facts(S) {

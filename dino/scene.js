@@ -14,7 +14,7 @@ export const LANDS = {
 export const PRINT = {creek: '#4a3b29', morrison: '#64492f', dune: '#9a6c3f'};
 
 // ---------- 植物：全部是一片一片的小三角形，顏色寫在頂點上 ----------
-class Leafy {
+export class Leafy {
   constructor(seed) { this.p = []; this.n = []; this.c = []; this.i = []; this.u = []; this.rnd = rng(seed); }
   v(x, y, z, nx, ny, nz, c) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(c.r, c.g, c.b); this.u.push(0, 0, 0); return this.p.length / 3 - 1; }
   tint(a, b) { return C.set(a).lerp(new THREE.Color(b), this.rnd()).multiplyScalar(0.82 + 0.36 * this.rnd()).clone(); }
@@ -83,9 +83,9 @@ class Leafy {
     return g;
   }
 }
-const at = (x, y, z) => new THREE.Vector3(x, y, z);
+export const at = (x, y, z) => new THREE.Vector3(x, y, z);
 // 每種植物都做成大約 1 公尺高（或寬），擺的時候再放大
-const PLANTS = {
+export const PLANTS = {
   fern(s) { const L = new Leafy(s), n = 11; for (let i = 0; i < n; i++) L.frond(at(0, 0.02, 0), (i / n) * 6.28 + L.rnd() * 0.5, 1.05 + 0.3 * L.rnd(), 1.0 + 0.25 * L.rnd(), 0.24, 13, '#3f6326', '#718c3b', 1.7); return L.geo(); },
   horsetail(s) {
     const L = new Leafy(s);
@@ -169,11 +169,13 @@ const PLANTS = {
 };
 
 // 每個地方有哪些植物：[種類, 幾棵, 最近, 最遠, 幾公尺高（小～大）, 前面也可以有嗎, 選項]
-const GROW = {
+export const GROW = {
   creek: [['fern', 90, 1.7, 15, [0.45, 1.0], true], ['shrub', 26, 4.2, 18, [1.2, 2.6], false, {c0: '#3d5727', c1: '#6f8a3e', flower: ['#f6ead2', '#fffaf0']}], ['shrub', 26, 4.4, 20, [1.0, 2.4], false, {c0: '#34532b', c1: '#5d7d3d', l: 0.26}], ['tree', 14, 9.5, 30, [9, 15], false, {c0: '#3a5426', c1: '#6d873c', flower: ['#f3e3c8', '#ffffff']}], ['tree', 14, 11, 34, [10, 17], false, {c0: '#32502a', c1: '#5a7736'}], ['conifer', 12, 13, 38, [16, 26], false, {wide: 0.16, c0: '#34522c', c1: '#647d42'}], ['treefern', 6, 7, 18, [3, 5], false], ['log', 5, 4, 14, [5, 8], false]],
   morrison: [['fern', 100, 1.7, 15, [0.45, 1.1], true], ['horsetail', 44, 2.6, 14, [0.7, 1.5], true], ['cycad', 24, 3.6, 17, [1.3, 2.4], false], ['treefern', 15, 6, 22, [3.5, 6.5], false], ['umbrella', 18, 9.5, 36, [16, 28], false], ['conifer', 12, 12, 38, [15, 26], false, {wide: 0.14, bare: 0.3, c0: '#2c4729', c1: '#526b3c'}], ['tree', 9, 10, 30, [9, 15], false, {c0: '#76883a', c1: '#b3a548', type: 3}], ['log', 4, 4, 14, [5, 9], false]],
   dune: [['shrub', 26, 3.4, 26, [0.25, 0.6], false, {c0: '#7d8a58', c1: '#aab07c', n: 260, lw: 0.22, l: 0.16, sparse: 1}], ['shrub', 18, 4.5, 30, [0.3, 0.7], false, {c0: '#94884f', c1: '#bfae78', n: 170, lw: 0.2, l: 0.2, sparse: 1}], ['horsetail', 14, 4, 20, [0.18, 0.4], false]],
 };
+// 石頭的顏色；沒寫的照 morrison
+export const STONES = {dune: ['#c98d58', '#b77f50', '#d6a672'], creek: ['#7e776a', '#94897a', '#6b665c'], morrison: ['#a08970', '#8b7560', '#b39c82']};
 const SPAN = 84;
 const wrapX = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
 const ss = THREE.MathUtils.smoothstep;
@@ -288,7 +290,7 @@ function buildPlace(land, u, clear) {
     g.add(m);
   }
   // 石頭
-  const rnd = rng(77), dune = land === 'dune', list = [], col = dune ? ['#c98d58', '#b77f50', '#d6a672'] : land === 'creek' ? ['#7e776a', '#94897a', '#6b665c'] : ['#a08970', '#8b7560', '#b39c82'];
+  const rnd = rng(77), list = [], col = STONES[land] || STONES.morrison;
   for (let i = 0; i < 90; i++) { const r = (0.03 + 0.10 * rnd() ** 3) * Math.max(0.8, u ** 0.4); list.push([(rnd() - 0.5) * SPAN, r * 0.3, (rnd() < 0.4 ? -1 : 1) * (clear + 0.2 + rnd() ** 1.5 * 9), r]); }
   const st = stones(list, col, 9);
   st.userData.noAO = true;
@@ -414,6 +416,10 @@ export function makePrints() {
         float d;
         if (vT < 0.5) { d = min(min(cap(vQ, vec2(-0.20, 0.0), vec2(0.40, 0.0), 0.10, 0.035), cap(vQ, vec2(-0.18, 0.0), vec2(0.24, 0.27), 0.09, 0.035)), cap(vQ, vec2(-0.18, 0.0), vec2(0.24, -0.27), 0.09, 0.035)); }
         else if (vT < 1.5) { d = min(cap(vQ, vec2(-0.20, 0.0), vec2(0.40, 0.06), 0.085, 0.03), cap(vQ, vec2(-0.18, 0.0), vec2(0.28, -0.20), 0.08, 0.03)); }
+        else if (vT > 5.5) { vec2 vP = vT > 6.5 ? vec2(vQ.x, -vQ.y) : vQ; d = min(cap(vP, vec2(-0.30, 0.0), vec2(0.10, 0.02), 0.10, 0.13), cap(vP, vec2(-0.05, 0.05), vec2(0.12, 0.30), 0.05, 0.04)); for (int i = 0; i < 4; i++) d = min(d, length(vP - vec2(0.30 - 0.02 * float(i), 0.10 - 0.075 * float(i))) - 0.042); } // 黑猩猩的腳：大拇趾往旁邊
+        else if (vT > 4.5) { d = 1.0; for (int i = 0; i < 4; i++) d = min(d, length((vQ - vec2(0.0, -0.21 + 0.14 * float(i))) * vec2(0.8, 1.0)) - 0.065); } // 手指關節：四個點
+        else if (vT > 3.5) { d = length(vQ * vec2(0.92, 1.0)) - 0.42; } // 大象：圓圓的
+        else if (vT > 2.5) { d = length((vQ + vec2(0.06, 0.0)) * vec2(1.25, 0.95)) - 0.27; for (int i = -2; i <= 2; i++) { float a = float(i) * 0.36; d = min(d, length(vQ - vec2(cos(a) * 0.36 - 0.02, sin(a) * 0.42)) - 0.072); } } // 北極熊：寬寬的掌、五根腳趾
         else { d = length((vQ + vec2(0.05, 0.0)) * vec2(0.95, 1.05)) - 0.30; for (int i = -1; i <= 1; i++) { float a = float(i) * 0.62; d = min(d, length(vQ - vec2(cos(a), sin(a)) * 0.31) - 0.095); } }
         float a = (smoothstep(0.03, -0.05, d) * 0.85 + 0.35 * smoothstep(0.10, 0.02, abs(d + 0.0))) * vK * uK;
         if (a < 0.004) discard;
@@ -456,6 +462,8 @@ export function makePlace() {
       if (nest) nest.visible = false;
       if (!cache[id]) root.add((cache[id] = buildPlace(land, u, clear)));
       now = cache[id];
+      last.k = -1;
+      if (!type) return void (nest = null); // 沒有巢（哺乳類）
       const nk = 'n' + id;
       if (!cache[nk]) root.add((cache[nk] = buildNest(type, land, u)));
       nest = cache[nk];
@@ -468,8 +476,8 @@ export function makePlace() {
       uWind.value = t;
       if (!now) return;
       now.visible = k > 0.01;
-      nest.visible = nk > 0.01;
-      if (nest.visible) nest.scale.setScalar(nk);
+      if (nest) nest.visible = nk > 0.01;
+      if (nest?.visible) nest.scale.setScalar(nk);
       const moved = Math.abs((last.x ?? 1e9) - cam.x) + Math.abs((last.z ?? 1e9) - cam.z) + Math.abs((last.tx ?? 0) - tar.x) + Math.abs((last.tz ?? 0) - tar.z);
       if (!now.visible || (last.k === k && last.nk === nk && last.walk === walk && moved < 0.02)) return;
       Object.assign(last, {k, nk, walk, x: cam.x, z: cam.z, tx: tar.x, tz: tar.z});

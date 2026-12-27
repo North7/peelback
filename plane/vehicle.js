@@ -24,6 +24,8 @@ export default {
   PARTS,
   partText,
   build: buildPlane,
+  stillShadow: true, // 停著時影子不用重畫（會動的零件都是移動、旋轉，看得出來）
+  innerSpin: ['fan'],
   preload, // 點進來時先下載這台的 3D 資料
   subtitle: () => ['星宇航空・A350-1000 空山金', 'STARLUX · A350-1000 Airsorayama Gold'],
   facts() {

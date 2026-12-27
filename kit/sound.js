@@ -123,6 +123,37 @@ export function createSound() {
       lfo.stop(t + D + 0.1);
       noise(t + 0.1, D - 0.4, {f0: 260 * k, f1: 120 * k, vol: 0.10, q: 0.9});
     },
+    /** 動物的叫聲：北極熊低吼、水豚像小鳥一樣嗶嗶、大象吹喇叭、黑猩猩呼呼呼（全部即時合成，只是模仿） */
+    animal(kind) {
+      if (!ok()) return;
+      const t = ctx.currentTime + 0.05;
+      const voice = (t0, d, fs, {vol = 0.2, type = 'sawtooth', lp = [900, 900], q = 1, rough = 0} = {}) => {
+        const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        o.type = type; f.type = 'lowpass'; f.Q.value = q;
+        fs.forEach((v, i) => (i ? o.frequency.linearRampToValueAtTime(v, t0 + (d * i) / (fs.length - 1)) : o.frequency.setValueAtTime(v, t0)));
+        f.frequency.setValueAtTime(lp[0], t0); f.frequency.linearRampToValueAtTime(lp[1], t0 + d);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.12, d * 0.3)); g.gain.setValueAtTime(vol, t0 + d * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        if (rough) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = rough; lg.gain.value = fs[0] * 0.12; l.connect(lg).connect(o.frequency); l.start(t0); l.stop(t0 + d + 0.05); }
+        o.connect(f).connect(g).connect(master); o.start(t0); o.stop(t0 + d + 0.05);
+      };
+      if (kind === 'bear') { voice(t, 1.9, [82, 104, 92, 70], {vol: 0.42, lp: [420, 260], q: 3, rough: 27}); voice(t + 0.02, 1.8, [164, 205, 180, 140], {vol: 0.14, lp: [800, 420], q: 2, rough: 31}); noise(t, 1.8, {f0: 520, f1: 240, vol: 0.10, q: 0.8}); }
+      else if (kind === 'capy') for (let i = 0; i < 5; i++) { voice(t + 0.3 + i * 0.32, 0.13, [1500 + 90 * i, 2150 + 60 * i, 1750], {vol: 0.09, type: 'sine', lp: [5000, 5000]}); noise(t + 0.3 + i * 0.32, 0.05, {f0: 3000, f1: 1800, vol: 0.03}); }
+      else if (kind === 'eleph') { voice(t + 0.25, 1.5, [340, 520, 610, 580, 400], {vol: 0.16, lp: [1400, 2600], q: 4, rough: 38}); voice(t + 0.25, 1.5, [512, 780, 915, 870, 600], {vol: 0.07, type: 'square', lp: [2400, 3000], q: 3, rough: 44}); noise(t + 0.25, 1.4, {f0: 1500, f1: 1100, vol: 0.05, q: 2}); voice(t, 2.4, [30, 34, 28], {vol: 0.3, type: 'triangle', lp: [160, 120]}); }
+      else { let q = t + 0.2; for (let i = 0; i < 8; i++) { const d = 0.30 - i * 0.018; voice(q, d, [260 + i * 26, 330 + i * 34, 280 + i * 30], {vol: 0.12 + i * 0.016, type: 'triangle', lp: [700, 900], q: 3}); noise(q + d, 0.10, {f0: 900, f1: 1300, vol: 0.03, q: 1.5}); q += d + 0.12; } for (let i = 0; i < 2; i++) voice(q + i * 0.42, 0.36, [620, 980, 760], {vol: 0.15, lp: [1800, 2400], q: 3, rough: 50}); }
+    },
+    /** 噴水、踩水 */
+    splash(k = 1) {
+      if (!ok()) return;
+      const t = ctx.currentTime;
+      noise(t, 0.5 + 0.9 * k, {f0: 2600, f1: 700, vol: 0.10 + 0.05 * k, q: 0.5});
+      for (let i = 0; i < 5; i++) tone(500 + 700 * Math.random(), t + 0.12 + i * 0.09 * k, 0.07, {to: 1300, vol: 0.035});
+    },
+    /** 敲樹根：空空的木頭聲 */
+    knock(k = 1) {
+      if (!ok()) return;
+      const t = ctx.currentTime;
+      tone(128 * k, t, 0.24, {to: 88, vol: 0.34}); tone(251 * k, t, 0.12, {to: 190, vol: 0.14, type: 'triangle'}); noise(t, 0.05, {f0: 1300, f1: 500, vol: 0.10});
+    },
     boop() {
       if (!ok()) return;
       tone(330, ctx.currentTime, 0.22, {to: 260, vol: 0.16, type: 'triangle'});

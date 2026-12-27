@@ -753,7 +753,10 @@ export function buildTrain() {
   // 轉輪子：每組車輪繞自己的車軸轉 a（弧度）
   const M4 = new THREE.Matrix4();
   const RZ = new THREE.Matrix4();
+  let wheelA = null;
   const setWheels = (a) => {
+    if (a === wheelA) return; // 停著就不用重算
+    wheelA = a;
     RZ.makeRotationZ(-a);
     for (const {im, list} of spinWheels) {
       list.forEach((w, k) => im.setMatrixAt(k, M4.makeTranslation(w.x, R_WHEEL, 0).multiply(RZ)));

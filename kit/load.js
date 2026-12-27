@@ -5,6 +5,15 @@
 import {ImageLoader} from 'three';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 
+// 解壓交給瀏覽器自己做（不佔主執行緒，載入的輪子不會卡）；舊瀏覽器沒有這個功能就用程式解
+async function unzip(raw) {
+  if (typeof DecompressionStream === 'function')
+    try {
+      return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    } catch {}
+  return unzlibSync(raw);
+}
+
 // 剛部署的那幾秒，檔案還沒到齊，伺服器可能拿別的內容頂替，還被快取住：換一個網址（加 ?r=）再抓，就會拿到真的檔案
 const WAITS = [0, 1500, 4000];
 const again = (u) => `${u}?r=${Date.now().toString(36)}`;
@@ -62,7 +71,7 @@ export function loadBin(src, onp) {
         st.got = st.total = st.total || 1;
         for (const f of st.fns) f();
         st.fns.clear();
-        return unzlibSync(raw);
+        return unzip(raw);
       })(),
     );
     cache.get(src).catch(() => cache.delete(src)); // 沒抓到就不要記住，下次點還可以再試

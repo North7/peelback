@@ -29,6 +29,7 @@ export default {
   PARTS,
   partText,
   build: buildTrain,
+  stillShadow: true, // 停著時影子不用重畫（會動的零件都是移動、旋轉，看得出來）
   preload, // 點進來時先下載這台的 3D 資料
   subtitle: () => ['台灣高鐵・700T', 'Taiwan High Speed Rail · 700T'],
   facts() {

@@ -81,7 +81,7 @@ export function textures() {
   U.uFolds.value ||= relief(false, 29);
 }
 
-const patch = (m, key, {vert = '', vbegin = '', frag = '', color = '', normal = '', rough = '', uni = {}, end = ''}) => {
+export const patch = (m, key, {vert = '', vbegin = '', frag = '', color = '', normal = '', rough = '', uni = {}, end = ''}) => {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = `attribute vec3 aCol; varying vec3 vC; ${vert}\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vC = aCol; ${vbegin}`);
@@ -94,10 +94,10 @@ const patch = (m, key, {vert = '', vbegin = '', frag = '', color = '', normal = 
   m.customProgramCacheKey = () => 'dino-' + key;
   return m;
 };
-const std = (o) => new THREE.MeshStandardMaterial({color: '#ffffff', roughness: 0.8, ...o});
+export const std = (o) => new THREE.MeshStandardMaterial({color: '#ffffff', roughness: 0.8, ...o});
 
 // 三個方向各貼一次，再照法線混起來：不用攤平貼圖，接縫和拉長都看不到
-const TRI = {
+export const TRI = {
   vert: 'varying vec3 vR, vRn, vAx, vAy, vAz;',
   vbegin: `vR = position; vRn = normal;
     #ifdef USE_SKINNING
@@ -181,7 +181,7 @@ const BUMP = (k) => `{
     vec3 delta=vAx*g.x+vAy*g.y+vAz*g.z;
     normal=normalize(normal+(delta-normal*dot(normal,delta))*uBump*${k.toFixed(2)});
   }`;
-const uS = {uScales: U.uScales, uFolds: U.uFolds, uTile: U.uTile, uMix: U.uMix, uBump: U.uBump, uBig: U.uBig, uFace: U.uFace, uBeak: U.uBeak};
+export const uS = {uScales: U.uScales, uFolds: U.uFolds, uTile: U.uTile, uMix: U.uMix, uBump: U.uBump, uBig: U.uBig, uFace: U.uFace, uBeak: U.uBeak};
 
 export function materials() {
   textures();

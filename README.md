@@ -4,7 +4,7 @@
 
 線上：https://peelback.aronlab.dev/
 
-入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`、`#dino`。
+入口是「展廳」，一次看一個；走進去的網址是 `#bus`、`#plane`、`#car`、`#train`、`#penguin`、`#dino`、`#animal`。
 第一次來的人會先看介紹片 `#intro`（`kit/intro.js`：粒子聚成 Model Y、一層一層拆開、四台照真實比例、天黑亮燈，自動播放），
 看完或按「進展廳」「跳過」回展廳；展廳右上角的播放鍵可以再看一次。五個首屏概念的原型在 `design/landing/`。
 
@@ -14,12 +14,13 @@
 - No.04 火車：台灣高鐵 700T → `train/`
 - No.05 動物：企鵝，六種可以換（皇帝、國王、巴布亞、阿德利、黑腳、小藍）→ `penguin/`（沒有燈光，專屬按鈕是「走路」「游泳」「寶寶」「比身高」；皇帝和阿德利晚上有極光）
 - No.06 動物：恐龍，六種可以換（暴龍、三角龍、劍龍、腕龍、伶盜龍、甲龍）→ `dino/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」）
+- No.07 動物：大動物，四種可以換（北極熊、卡皮巴拉、非洲象、黑猩猩）→ `animal/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」；絕招是站起來、泡水、噴水、敲樹根）
 
 加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（分類還沒有車時不會顯示）。
 
 ## 部署
 
-`npm run build` 之後把 `dist/peelback.html` 複製成 `public/index.html`，push 到 main，GitHub Actions 部署到 Cloudflare Pages
+`npm run build` 會直接寫好 `public/`（網頁＋`assets/app-雜湊.js`＋3D 資料），push 到 main，GitHub Actions 部署到 Cloudflare Pages
 （`.github/workflows/cloudflare.yml`，需要倉庫 Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）。
 
 ## 3D 模型的來源（姓名標示）
@@ -73,6 +74,9 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
   `node tools/dino_build.mjs [種類…]` → `dino/sk/<種類>.bin`（每種數秒，身形在 `tools/dino/kinds.mjs`，骨頭和內臟在 `tools/dino/bones.mjs`）
   `tools/dino/face.mjs` 依各種頭骨的比例塑出吻部、眉脊、眼窩和上下顎。眼瞼、嘴唇等軟組織與虹膜顏色是推想。改外型時，用相同鏡位比對六種的全身輪廓、正面和斜側面，再拉近看眼皮有沒有貼合、張嘴和閉嘴時牙齒有沒有穿出嘴唇。
 
+- 四種大動物：全部用程式算出來的，沒有用別人的模型。身形照實拍照片和骨架照片，肌肉、內臟的位置簡化過，叫聲是合成的。
+  `node tools/animal_build.mjs [種類…]`（全部約 20 秒）→ `animal/sk/<種類>.bin` 和換種類用的 `<甲>-<乙>.bin`。身形在 `tools/animal/kinds.mjs`、`body.mjs`，顏色和毛長在 `paint.mjs`，骨頭、肌肉、內臟在 `inside.mjs`，逐點對應在 `morph.mjs`。改了身形要全部重跑（兩兩對應的檔案要一起更新）。
+
 ## 資料來源
 
 尺寸、引擎、車隊數量：zh.wikiversity.org「臺北客運」使用車種（固亞 108 台、弘鉅 79 台，累計登記）。
@@ -92,6 +96,8 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 恐龍：數字和來源在 `dino/data.js` 最上面（2026-12-22 查證），各種不同的介紹在 `dino/kinds.js`。六種外皮的格子數一樣，換種類時逐點變過去；角、牙、骨板用長出來、縮回去的方式換。骨頭位置在 `dino/rig.js` 自己算（踩著地的腳固定不滑），動作在 `dino/moves.js`，皮膚的鱗片貼圖在 `dino/skin.js` 開頁時產生，植物、巢、翼龍、腳印在 `dino/scene.js`，地面和天空借用 `penguin/env.js`。葉子的形狀畫成一張小圖再貼，不要在著色器裡逐點算（電腦上一格會從 17 毫秒變成 48 毫秒）。
 
 恐龍走路時，`dino/moves.js` 為每隻腳算出著地、承重、後蹬和回收的時機，`dino/tissue.js` 再依關節角度調整皮下肌肉和皮膚的輪廓。這些軟組織變化是動畫推想。鱗片固定在原始皮膚座標，彎曲時加深局部褶線。驗收時用同一鏡位慢放完整步伐，近看肩胛、大腿和腹側有沒有拉痕，拉遠檢查腳掌接地。切換六種再回到原來那隻，確認骨架權重和走路姿勢沒有改變。
+
+大動物：數字和來源在 `animal/data.js` 最上面，各種不同的介紹在 `animal/kinds.js`。骨架在 `animal/rig.js`（四隻共用 43 根骨頭，踩著地的腳固定不滑），走路和絕招在 `animal/moves.js`，皮膚和毛在 `animal/skin.js`（一條帶子在著色器裡分成三根尖毛；電腦 15 萬條、手機 5.2 萬條，大象只有百分之五），四種地方、水池、樹根、水滴在 `animal/scene.js`。直接開 `dist/peelback.inline.html#animal` 時可以用 `__kind('eleph')` 換種類、`__act('best', 1, 秒)` 停在絕招的某一刻，用來拍照比對。
 
 ## 注音
 

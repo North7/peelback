@@ -247,14 +247,17 @@ ${
   const canvas = $('#gl');
   // 畫質自動調整：cap 解析度上限；ao 環境遮蔽要不要開（0／1，淡入淡出）；step 量到第幾輪（見每格最後）
   const perf = {t: 0, d: [], step: 0, last: 0, cap: 2, ao: 0};
-  const renderer = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'}); // 邊緣平滑在後製的畫面（target）做，畫布自己不用再做一次
+  renderer.debug.checkShaderErrors = location.search.includes('perf'); // 逐個檢查著色器會讓主執行緒停下來等顯示卡
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false; // 影子要不要重畫由 shadowMoved 決定（見每格最後）
   const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false; // 每格自己算一次位置：後製一格會畫好幾次場景，不用每次都重算
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
   {
     const pm = new THREE.PMREMGenerator(renderer);
@@ -333,6 +336,12 @@ ${
   // 整張包起來的皮（恐龍）：摺在裡面、背對鏡頭的面平常不畫，這一道也不要畫，不然嘴角會有黑色碎斑
   gtao.normalMaterial.defines = {...gtao.normalMaterial.defines, DOUBLE_SIDED: ''}; // 著色器固定用雙面的算法：只切換要不要畫背面，不然薄片（三角龍的頭盾）會整塊變黑
   gtao.normalMaterial.onBeforeRender = (r, sc, c, g, o) => { gtao.normalMaterial.side = o.userData.frontAO ? THREE.FrontSide : THREE.DoubleSide; };
+  // 縫隙陰影本來就是糊的：高解析度螢幕上用一般解析度算就好（每個網頁像素算一點），畫面看不出來，這一道省一半以上
+  const aoSize = gtao.setSize.bind(gtao);
+  gtao.setSize = (w, h) => {
+    const k = Math.min(1, 1 / renderer.getPixelRatio());
+    aoSize(Math.ceil(w * k), Math.ceil(h * k));
+  };
   gtao.blendIntensity = 0; // 一開始關著：量出這台裝置夠快才慢慢淡入（見每格最後）
   gtao.enabled = false;
   gtao.updateGtaoMaterial({radius: V.ao ?? 0.3, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false});
@@ -1126,18 +1135,72 @@ ${
   const tmpV = new THREE.Vector3();
   const clock = new THREE.Clock();
   let raf = 0;
+  // 影子：會投影的東西跟上次畫影子時一樣，就沿用上次的（車子停著時，每格少畫將近一半）。
+  // 用著色器、骨架變形的（企鵝、恐龍）從位置看不出有沒有動，每格都重畫，不標 stillShadow。
+  // V.innerSpin：外殼裡面一直在轉的零件（公車的活塞、飛機的風扇），影子只落在自己身上：沒拆開、沒透視時每 6 格更新一次就好。
+  let shadowWas = new Float64Array(4096);
+  let shadowWait = 0;
+  let shadowN = -1;
+  function shadowMoved() {
+    if (!V.stillShadow) return true;
+    let n = 0;
+    let moved = false;
+    const put = (v) => {
+      if (n >= shadowWas.length) {
+        const b = new Float64Array(shadowWas.length * 2);
+        b.set(shadowWas);
+        shadowWas = b;
+      }
+      if (moved || n >= shadowN || Math.abs(shadowWas[n] - v) > 1e-5) (moved = true), (shadowWas[n] = v);
+      n++;
+    };
+    const mat = (o) => {
+      const e = o.matrixWorld.elements;
+      for (let i = 0; i < 16; i++) put(e[i]);
+    };
+    mat(sun);
+    mat(sun.target);
+    const inner = V.innerSpin && explodeLevel() < 0.01 && S.xrayK < 0.01 && ++shadowWait % 6 ? V.innerSpin : null;
+    const walk = (o) => {
+      if (!o.visible) return;
+      if (o.castShadow && o.geometry) {
+        put(o.id);
+        put(o.geometry.id);
+        put(o.material.visible === false ? 0 : 1);
+        put(o.geometry.attributes.position.version);
+        put(o.geometry.drawRange.count);
+        if (o.isInstancedMesh) put(o.instanceMatrix.version), put(o.count);
+        if (!inner?.includes(o.userData.part)) mat(o);
+        else n += 16;
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(scene);
+    if (n !== shadowN) moved = true;
+    shadowN = n;
+    return moved;
+  }
+  const draw = () => {
+    scene.updateMatrixWorld();
+    if (shadowMoved()) renderer.shadowMap.needsUpdate = true;
+    composer.render();
+  };
   function tick() {
     if (!alive) return;
     const dt = Math.min(clock.getDelta(), 1 / 20);
     const now = performance.now();
-    // 拆開：每塊一個彈簧，可以中途被打斷
+    // 拆開：每塊一個彈簧，可以中途被打斷。一格太久時（慢的裝置）分成幾小步算，不然硬的彈簧會越彈越大、零件飛走
+    const hs = Math.max(1, Math.ceil(dt * 90));
+    const h = dt / hs;
     for (const p of model.pieces) {
       if (p.wait > 0) p.wait -= dt;
       else {
         const k = RM_Q.matches ? 400 : 120;
         const c = RM_Q.matches ? 40 : 15;
-        p.v += (k * (p.target - p.x) - c * p.v) * dt;
-        p.x += p.v * dt;
+        for (let i = 0; i < hs; i++) {
+          p.v += (k * (p.target - p.x) - c * p.v) * h;
+          p.x += p.v * h;
+        }
       }
     }
     S.xrayK += ((S.xray ? 1 : 0) - S.xrayK) * (1 - Math.exp(-dt * 8));
@@ -1147,8 +1210,10 @@ ${
       const want = present(p.id) ? 1 : 0;
       if (p.pwait > 0) p.pwait -= dt;
       else {
-        p.pv += ((RM_Q.matches ? 400 : 170) * (want - p.pres) - (RM_Q.matches ? 40 : 16) * p.pv) * dt;
-        p.pres += p.pv * dt;
+        for (let i = 0; i < hs; i++) {
+          p.pv += ((RM_Q.matches ? 400 : 170) * (want - p.pres) - (RM_Q.matches ? 40 : 16) * p.pv) * h;
+          p.pres += p.pv * h;
+        }
         if (want === 0 && p.pres < 0.02) (p.pres = 0), (p.pv = 0);
       }
       const sc = Math.max(0.0001, p.pres) * (p.id === S.selected ? bounceS : 1);
@@ -1289,7 +1354,7 @@ ${
       gtao.blendIntensity += (perf.ao - gtao.blendIntensity) * (1 - Math.exp(-dt * 4));
       gtao.enabled = perf.ao > 0 || gtao.blendIntensity > 0.01;
     }
-    composer.render();
+    draw();
     raf = requestAnimationFrame(tick);
   }
 
@@ -1392,15 +1457,18 @@ ${
   updateStack(0);
   resize();
   goHome(true);
-  renderer
-    .compileAsync(scene, camera)
+  // 要先指到後製用的畫面再編譯：直接對著畫布編，編出來的是另一套（顏色空間不同），第一格又要全部重編，會卡好幾秒
+  renderer.setRenderTarget(target);
+  const compiled = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  compiled
     .catch(() => {})
     .finally(() => {
       if (!alive) return;
       // 環境遮蔽、光暈也先畫一次（著色器、暫存畫面先準備好），之後打開時才不會卡一下
       const bl = bloom.enabled;
       gtao.enabled = bloom.enabled = true;
-      composer.render();
+      draw();
       gtao.enabled = perf.ao > 0;
       bloom.enabled = bl;
       $('#loading').classList.add('done');
