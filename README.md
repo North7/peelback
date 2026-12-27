@@ -75,7 +75,8 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
   `tools/dino/face.mjs` 依各種頭骨的比例塑出吻部、眉脊、眼窩和上下顎。眼瞼、嘴唇等軟組織與虹膜顏色是推想。改外型時，用相同鏡位比對六種的全身輪廓、正面和斜側面，再拉近看眼皮有沒有貼合、張嘴和閉嘴時牙齒有沒有穿出嘴唇。
 
 - 四種大動物：全部用程式算出來的，沒有用別人的模型。身形照實拍照片和骨架照片，肌肉、內臟的位置簡化過，叫聲是合成的。
-  `node tools/animal_build.mjs [種類…]`（全部約 20 秒）→ `animal/sk/<種類>.bin` 和換種類用的 `<甲>-<乙>.bin`。身形在 `tools/animal/kinds.mjs`、`body.mjs`，顏色和毛長在 `paint.mjs`，骨頭、肌肉、內臟在 `inside.mjs`，逐點對應在 `morph.mjs`。改了身形要全部重跑（兩兩對應的檔案要一起更新）。
+  `node tools/animal_build.mjs [種類…]` → `animal/sk/<種類>.bin` 和換種類用的 `<甲>-<乙>.bin`。身形在 `tools/animal/kinds.mjs`、`body.mjs`，眼瞼、鼻頭、唇緣和鬍鬚在 `face.mjs`，顏色和毛長在 `paint.mjs`，骨頭、肌肉、內臟在 `inside.mjs`，逐點對應在 `morph.mjs`。改動單一物種時會一起更新相關的變形檔。
+  用 `node tools/animal_check.mjs`（Node 22.15 以上）檢查每種動物一個步伐循環的 240 幀，確認骨架數值有效、著地期間的腳趾定位點與地面同步。
 
 ## 資料來源
 
@@ -97,7 +98,7 @@ Node 裝在 `~/.local/share/nodejs/current/bin`（沒有加進 PATH）。
 
 恐龍走路時，`dino/moves.js` 為每隻腳算出著地、承重、後蹬和回收的時機，`dino/tissue.js` 再依關節角度調整皮下肌肉和皮膚的輪廓。這些軟組織變化是動畫推想。鱗片固定在原始皮膚座標，彎曲時加深局部褶線。驗收時用同一鏡位慢放完整步伐，近看肩胛、大腿和腹側有沒有拉痕，拉遠檢查腳掌接地。切換六種再回到原來那隻，確認骨架權重和走路姿勢沒有改變。
 
-大動物：數字和來源在 `animal/data.js` 最上面，各種不同的介紹在 `animal/kinds.js`。骨架在 `animal/rig.js`（四隻共用 43 根骨頭，踩著地的腳固定不滑），走路和絕招在 `animal/moves.js`，皮膚和毛在 `animal/skin.js`（一條帶子在著色器裡分成三根尖毛；電腦 15 萬條、手機 5.2 萬條，大象只有百分之五），四種地方、水池、樹根、水滴在 `animal/scene.js`。直接開 `dist/peelback.inline.html#animal` 時可以用 `__kind('eleph')` 換種類、`__act('best', 1, 秒)` 停在絕招的某一刻，用來拍照比對。
+大動物：數字和來源在 `animal/data.js` 最上面，各種不同的介紹在 `animal/kinds.js`。骨架在 `animal/rig.js`（四隻共用 43 根骨頭，承重時肩帶、髖部和肌肉輪廓跟著步伐變化），走路和絕招在 `animal/moves.js`，皮膚和毛在 `animal/skin.js`（一條帶子在著色器裡分成五根細毛；電腦 15 萬條、手機 5.2 萬條，大象只有百分之五），背景景深在 `animal/focus.js`，四種地方、水池、樹根、水滴在 `animal/scene.js`。直接開 `dist/peelback.inline.html#animal` 時可以用 `__kind('eleph')` 換種類、`__act('best', 1, 秒)` 停在絕招的某一刻，用來拍照比對。
 
 ## 注音
 

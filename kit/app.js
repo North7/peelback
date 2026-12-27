@@ -307,6 +307,7 @@ ${
   // ---- 後製：環境遮蔽（縫隙裡的軟陰影）＋燈的光暈 ----
   // 環境遮蔽計算時先把半透明的東西藏起來（變淡的外殼、玻璃、雲），不然會在它們後面多出一層灰影
   const target = new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: 4});
+  if (V.focus) target.depthTexture = new THREE.DepthTexture(4, 4);
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const hidden = [];
@@ -369,6 +370,7 @@ ${
   const last = new OutputPass();
   // 畫布一律不透明：毛的邊緣有半透明，不然網頁的底色會從後面透出來，輪廓多一圈白點
   last.material.fragmentShader = last.material.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = 1.0;\n}');
+  const updateFocus = V.focus?.(last, camera);
   composer.addPass(last);
 
   const accent = new THREE.Color();
@@ -427,6 +429,7 @@ ${
   themeObs.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
   addEventListener('peelback:theme', () => {
     applyTheme();
+    updateFocus?.(composer.readBuffer.depthTexture, S, model);
     composer.render();
   }, sig);
 
@@ -1183,6 +1186,7 @@ ${
   const draw = () => {
     scene.updateMatrixWorld();
     if (shadowMoved()) renderer.shadowMap.needsUpdate = true;
+    updateFocus?.(composer.readBuffer.depthTexture, S, model);
     composer.render();
   };
   function tick() {

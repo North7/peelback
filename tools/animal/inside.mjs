@@ -1,3 +1,4 @@
+import {facialFeatures} from './face.mjs';
 // 皮膚裡面：骨頭、肌肉、內臟，還有牙齒、舌頭、眼睛、爪子、象牙。全部照同一副身體的尺寸算，所以裝得進皮膚裡。
 import {Tube, Field, Mesh, loft, spindle, nets, noise, ss, mix, clamp, smin} from '../dino/geo.mjs';
 import {add, sub, lerp3, len3, nrm, cross, dot, B, mirror} from './body.mjs';
@@ -18,6 +19,7 @@ export function features(F) {
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const q = i * nv + j, r = i * nv + (j + 1) % nv; m.i.push(q, q + nv, r, r, q + nv, r + nv); }
     rigid(m, B.head); put('eyes', 'eye', m, {anchor: K.eye}); const m2 = new Mesh(); m2.add(m, {flip: true}); put('eyes', 'eye', m2, {anchor: [K.eye[0], K.eye[1], -K.eye[2]]}); // 左眼左右顛倒沒關係，視線另外算
   }
+  facialFeatures(F, put, both, lineY);
   // ---- 爪子、蹄子、指甲 ----
   const CL = K.claw;
   if (CL) for (const g of digits.filter((d) => d.tip)) {
@@ -40,12 +42,19 @@ export function features(F) {
   const M = K.mouth, open = id !== 'eleph';
   const wide = (x, y) => { let a = 0, b = .16 * U * 1.2; if (F.eval(x, y, .0005) > 0) return 0; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; F.eval(x, y, m) < 0 ? (a = m) : (b = m); } return a; };
   if (open) {
-    let xt = M.to[0]; for (let i = 0; i < 80 && F.eval(xt, lineY(K, xt), .0005) < 0; i++) xt += .0008 * U; xt -= .0012 * U;
+    // 嘴線終點可能已在皮膚外。沿嘴線從內側找出真正的唇緣。
+    let start = M.from[0], end = M.to[0] + .045 * U;
+    for (let i = 0; i < 22; i++) {
+      const mid = (start + end) * .5;
+      if (F.eval(mid, lineY(K, mid), .0005) < 0) start = mid;
+      else end = mid;
+    }
+    const xt = start - .002 * U;
     const x0 = M.from[0] - .012 * U, curve = []; const N = 26; for (let i = 0; i <= N; i++) { const t = i / N, x = mix(x0, xt, Math.sin(t * Math.PI / 2)); curve.push([x, i === N ? 0 : Math.max(0, wide(x, lineY(K, x)) - .0022 * U)]); }
     const lip = [...curve.map(([x, z]) => [x, z]), ...curve.slice(0, -1).reverse().map(([x, z]) => [x, -z])];
     const sheet = (up) => { const m = new Mesh(), nr = 8; for (let r = 0; r <= nr; r++) for (const [x, z] of lip) { const k = r / nr, cx = mix(x, Math.min(x, xt - .022 * U), k), q = Math.sin(k * Math.PI / 2), h = (up ? .020 : -.016) * U * q * ss(x0 - .002 * U, x0 + .03 * U, x) * (id === 'chimp' ? .8 : 1); const q3 = [cx, lineY(K, cx) + (up ? .0006 : -.0006) * U + h, z * (1 - k)]; for (let i = 0; i < 30 && F.eval(...q3) > -(cx < x0 + .03 * U ? .0055 : .0026) * U; i++) (q3[0] -= .0012 * U), (q3[2] *= .93); m.p.push(...q3); } const w = lip.length; for (let r = 0; r < nr; r++) for (let j = 0; j < w - 1; j++) { const q = r * w + j; up ? m.i.push(q, q + w, q + 1, q + 1, q + w, q + w + 1) : m.i.push(q, q + 1, q + w, q + 1, q + w + 1, q + w); } m.normals(); let s = 0; for (let i = 1; i < m.n.length; i += 3) s += m.n[i]; if ((up && s > 0) || (!up && s < 0)) { for (let k = 0; k < m.i.length; k += 3) [m.i[k + 1], m.i[k + 2]] = [m.i[k + 2], m.i[k + 1]]; m.normals(); } return m.paint((p) => { const e = ss(1, .82, Math.abs(p[2]) / Math.max(1e-4, wide(p[0], lineY(K, p[0])))); return id === 'bear' ? [mix(.12, .52, e), mix(.09, .30, e), mix(.10, .34, e)] : [mix(.30, .70, e), mix(.15, .33, e), mix(.14, .32, e)]; }); };
     put('mouth', 'flesh', rigid(sheet(true), B.head), {anchor: [x0, M.from[1], 0]}); put('mouth', 'flesh', rigid(sheet(false), B.jaw), {anchor: [x0, M.from[1], 0]});
-    const w0 = wide(mix(x0, xt, .5), lineY(K, mix(x0, xt, .5))), tg = [0, .25, .5, .75, .92, 1].map((t, i) => { const x = mix(x0 - .01 * U, xt - .020 * U, t), w = w0 * [.40, .50, .50, .45, .32, .12][i]; return [x, lineY(K, x) - .004 * U, 0, .009 * U * [1, 1.1, 1.1, 1, .8, .3][i], .009 * U, w]; });
+    const w0 = wide(mix(x0, xt, .5), lineY(K, mix(x0, xt, .5))), tg = [0, .25, .5, .75, .92, 1].map((t, i) => { const x = mix(x0 - .01 * U, xt - (id === 'chimp' ? .026 : .020) * U, t), w = w0 * [.40, .50, .50, .45, .32, .12][i]; return [x, lineY(K, x) - .004 * U, 0, .009 * U * [1, 1.1, 1.1, 1, .8, .3][i], .009 * U, w]; });
     put('mouth', 'flesh', rigid(spindle(tg, 26, 18).paint(flat(id === 'bear' ? [.40, .27, .36] : [.80, .42, .42])), B.jaw), {anchor: [x0, M.from[1], 0]});
     // 牙齒：沿著嘴唇裡面排。s 是從前面數起，沿著曲線走多遠
     const inner = curve.map(([x, z]) => [x - .008 * U * (z < .02 * U ? 1 : 0), Math.max(0, z - .010 * U)]).reverse(), arc = [0]; for (let i = 1; i < inner.length; i++) arc.push(arc[i - 1] + Math.hypot(inner[i][0] - inner[i - 1][0], inner[i][1] - inner[i - 1][1]));

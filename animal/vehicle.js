@@ -1,3 +1,4 @@
+import {wildlifeFocus} from './focus.js';
 // No.07 動物，四種可以換（北極熊、卡皮巴拉、非洲象、黑猩猩）。沒有燈光，專屬按鈕是「走路」、每一種的拿手好戲、「叫一聲」「寶寶」「比大小」。
 import {buildAnimal, preload} from './model.js';
 import {PARTS, partText} from './data.js';
@@ -38,6 +39,7 @@ const V = {
   noDim: ['baby'],
   present: (id, kind) => (id === 'baby' ? babyOn : has(id, kind || ORDER[0])),
   build: buildAnimal,
+  focus: wildlifeFocus,
   preload,
   str: {
     explode: ['剝開', 'Peel'],
@@ -76,7 +78,7 @@ const V = {
     'heart', 'stomach', 'lungs', 'gut', 'brain', 'liver', 'cecum', 'kidneys', 'windpipe', 'gullet', 'footPad'],
   XRAY_K: {head: 1, eyes: 0.6, ears: 1, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, trunk: 1, tusks: 0.4, claws: 0.2, baby: 0, fat: 1,
     backMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93, trunkMuscle: 0.9},
-  sun: {pos: [8, 11, -4], ext: 8.5, intensity: 3.52, fill: 0.30, env: 0.57},
+  sun: {pos: [4, 9, -9], ext: 8.5, intensity: 2.72, fill: 0.41, env: 0.58},
   ao: 0.16,
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
@@ -141,7 +143,7 @@ const V = {
     const sunDir = new THREE.Vector3(...V.sun.pos).normalize();
     const frame = () => {
       tall = model.B.d.height;
-            const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
+      const p = model.B.d.skin.p; // 對準身體的正中間（從鼻子到尾巴），脖子長的頭才不會跑出畫面
       let lo = 1e9, hi = -1e9;
       for (let i = 0; i < p.length; i += 12) (lo = Math.min(lo, p[i])), (hi = Math.max(hi, p[i]));
       midX = (lo + hi) / 2 + (phone() ? 0.35 : 0.15);
@@ -370,6 +372,18 @@ const V = {
       ctx.look([babyAt.x, Math.max(0.5, F.babyLen * 0.38), babyAt.z + 0.25], Math.max((s * (phone() ? 0.95 : 1.25)) / (2 * Math.tan((16 * Math.PI) / 180) * free), (s * 1.25) / (2 * Math.tan((16 * Math.PI) / 180) * asp)), [0.62, 0.24, -0.75]);
     };
 
+    // 北極熊站直後超過原鏡位的兩倍高度。起身前先拉遠，落地後回到原視角。
+    // 手動旋轉或縮放時立即交還控制權。
+    const cancelStand = () => { F.standView = null; };
+    ctx.controls.addEventListener('start', cancelStand);
+    const frameStand = () => {
+      const at = ctx.controls.target, offset = ctx.camera.position.clone().sub(at);
+      F.standView ??= {at: at.toArray(), dist: offset.length(), dir: offset.normalize().toArray()};
+      const half = Math.tan(ctx.camera.fov * Math.PI / 360);
+      const dist = Math.max(tall * 1.28 / (half * Math.max(.35, ctx.freeHeight())), 3.65 / (half * ctx.camera.aspect));
+      ctx.look([-1.13, tall * 1.04, 0], dist, [.62, .10, -.79]);
+    };
+
     const leave = () => {
       if (F.tall) setTall(false);
       if (S.layer) ctx.setLayer(0);
@@ -470,6 +484,7 @@ const V = {
         F.do = null;
         F.rest = 1.6;
         if (F.act.roar) sound.animal(kind);
+        else if (kind === 'bear' && !still.matches) frameStand();
       }
       const calm = !F.walk && F.wk < 0.05 && !stop && !F.tall && !babyOn && wob && flat > 0.999;
       if (calm && !F.act && (F.rest -= dt) < 0) {
@@ -490,12 +505,13 @@ const V = {
       } else F.ak = 0;
       // 站著也一直在動一點點：呼吸、重心、尾巴尖、頭
       const s = wob * (1 - 0.6 * w), T = F.t;
-      P.breath += Math.sin(T * 1.25) * s;
+      const resp = T * ({bear: 1.17, capy: 1.83, eleph: .81, chimp: 1.52}[kind]) + .12*Math.sin(T*.71);
+      P.breath += (Math.sin(resp)+.14*Math.sin(2*resp-.41)) * s;
       P.z += 0.016 * h * Math.sin(T * 0.55) * s * (1 - w);
       P.roll += 0.010 * Math.sin(T * 0.55 + 0.4) * s * (1 - w);
-      P.y -= 0.010 * h * (0.5 + 0.5 * Math.sin(T * 1.25 + 1)) * s;
+      P.y -= 0.010 * h * (0.5 + 0.5 * Math.sin(resp + 1)) * s;
       P.ny += (0.09 * Math.sin(T * 0.37) + 0.05 * Math.sin(T * 0.83 + 2)) * s * R.turn;
-      P.np += 0.025 * Math.sin(T * 1.25 - 0.6) * s + 0.03 * Math.sin(T * 0.43) * s;
+      P.np += 0.025 * Math.sin(resp - 0.6) * s + 0.03 * Math.sin(T * 0.43) * s;
       P.hy += 0.05 * Math.sin(T * 0.61 + 1) * s;
       P.ty += 0.09 * Math.sin(T * 0.29) * s;
       P.earR += (0.05 * Math.sin(T * 0.9) + 0.03 * Math.sin(T * 2.3)) * s; P.earL += (0.05 * Math.sin(T * 0.9 + 0.8) + 0.03 * Math.sin(T * 2.1 + 2)) * s;
@@ -648,6 +664,14 @@ const V = {
         const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
         flatK = flat;
         if (!F.tall) model.rig.solve(pose(dt, flat));
+        if (F.standView) {
+          if (F.tall || babyOn || S.selected || S.layer || F.mo || F.next || S.variant !== 'bear') cancelStand();
+          else if (F.act?.A !== BEST.bear || F.act.t >= 5.46) {
+            const {at, dist, dir} = F.standView;
+            ctx.look(at, dist, dir);
+            cancelStand();
+          }
+        }
         model.U.uT.value = wob ? F.t : 0;
         model.U.uPx.value = (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) / Math.max(1, ctx.canvas.height);
         // 短暫換視線，兩次之間凝視同一點。停用動態效果時維持直視。
@@ -656,7 +680,7 @@ const V = {
         gaze.set(.055*glance*wob, .032*Math.tanh(7*Math.sin(F.t*1.14+.8))*wob);
         F.blinkT = (F.blinkT ?? 2) - dt;
         if (F.blinkT < -0.26) F.blinkT = 1.8 + Math.random() * 4;
-        model.U.uBlink.value = Math.max(F.blinkT < 0 && wob ? Math.sin((Math.PI * -F.blinkT) / 0.26) : 0, 0.55 * (F.sink || 0)); // 泡水的時候瞇著眼睛
+        model.U.uBlink.value = Math.max(F.blinkT < 0 && wob ? sm(-F.blinkT/.085)*sm((.26+F.blinkT)/.16) : 0, 0.55 * (F.sink || 0)); // 泡水的時候瞇著眼睛
         if (!seeIn) for (const p of inner) p.obj.visible = false; // 裡面看不到，不用畫
 
         model.dress();
@@ -716,6 +740,7 @@ const V = {
       dispose() {
         babyOn = false;
         F.dead = true;
+        ctx.controls.removeEventListener('start', cancelStand);
         ctx.app.classList.remove('tall', 'wild');
       },
     };

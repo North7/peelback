@@ -18,7 +18,7 @@ export const pose0 = () => ({
   kp: 0, kc: 0, ky: 0, kt: 0, kw: 0, kq: 0, // 象鼻：上面抬、尖端捲、左右、尖端左右、波浪大小和相位
   breath: 0,
   // x y z 腳移到哪、m 腳掌轉、t 腳趾；h 0＝踩地 1＝手由身體帶著，hx hy hz 手在胸口前面的哪裡（手臂長度的幾倍）、hm 手掌轉、eo 手肘往外張
-  legs: [0, 1, 2, 3].map(() => ({x: 0, y: 0, z: 0, m: 0, t: 0, h: 0, hx: 0, hy: 0, hz: 0, hm: 0, eo: 0})),
+  legs: [0, 1, 2, 3].map(() => ({x: 0, y: 0, z: 0, m: 0, t: 0, load: 0, swing: 0, stride: 0, h: 0, hx: 0, hy: 0, hz: 0, hm: 0, eo: 0})),
 });
 const PHASE = new Set(['kq']);
 export const addPose = (P, q, k) => {
@@ -30,7 +30,7 @@ export const addPose = (P, q, k) => {
 };
 export const scalePose = (P, k) => {
   if (k > 0.999) return;
-  for (const n in P) if (n === 'legs') for (const l of P.legs) { for (const f of ['x', 'y', 'z', 'm', 't', 'h']) l[f] *= k; } else if (!PHASE.has(n)) P[n] *= k;
+  for (const n in P) if (n === 'legs') for (const l of P.legs) { for (const f of ['x', 'y', 'z', 'm', 't', 'h', 'load', 'swing', 'stride']) l[f] *= k; } else if (!PHASE.has(n)) P[n] *= k;
 };
 
 export class Rig {
@@ -65,6 +65,18 @@ export class Rig {
     const s = this.S[i], f = s * this.fat[i];
     m4.compose(this.pos[i], this.rot[i], s3.set(s, f, f));
     this.M[i].copy(m4).multiply(m4.makeTranslation(-this.J[i].x, -this.J[i].y, -this.J[i].z));
+  }
+  // 沿骨軸以外的方向加厚，兩個關節的位置不變。皮膚、毛根和透視肌肉使用同一組矩陣。
+  flex(i, amount) {
+    if (!amount) return;
+    const axis = a.copy(this.J[i+1]).sub(this.J[i]).normalize();
+    const {x, y, z} = axis, p = this.J[i], s = amount;
+    const t = b.copy(axis).multiplyScalar(axis.dot(p)).sub(p).multiplyScalar(s);
+    this.M[i].multiply(m4.set(
+      1+s*(1-x*x), -s*x*y, -s*x*z, t.x,
+      -s*x*y, 1+s*(1-y*y), -s*y*z, t.y,
+      -s*x*z, -s*y*z, 1+s*(1-z*z), t.z,
+      0, 0, 0, 1));
   }
   at(p, i, out) { return out.copy(this.J[i]).sub(this.J[p]).multiplyScalar(this.S[p]).applyQuaternion(this.rot[p]).add(this.pos[p]); }
   child(p, i, yaw, pitch, roll = 0) {
@@ -111,11 +123,14 @@ export class Rig {
       let h = root, top = 0;
       if (fore) { // 肩胛骨跟著腳前後滑一點，走路的時候背上看得到
         const sw = THREE.MathUtils.clamp(T.x / Math.max(0.2, this.arm(k)), -0.5, 0.5);
-        this.child(3, root, 0, sw * 0.26 * (1 - T.h) + T.h * 0.20, 0);
+        this.child(3, root, 0, sw * .40 * (1 - T.h) + T.h * 0.20, 0);
         h = root + 1;
         top = root;
       }
       this.at(top, h, pos[h]);
+      const drive = T.stride * (1-T.h);
+      pos[h].x += T.x * (fore ? .10 : .085) * drive;
+      pos[h].y += this.arm(k) * (.022*T.swing - .013*T.load);
       const s = S[h], B = pos[h + 3];
       B.set(this.fx(k) + T.x, J[h + 3].y * S[h + 3] + T.y, J[h].z * S[top] + (J[h + 3].z - J[h].z) * s + T.z);
       rot[h + 2].setFromAxisAngle(Z, T.m);
@@ -133,8 +148,16 @@ export class Rig {
       e.copy(A).sub(pos[h]);
       let L = e.length();
       const max = (l1 + l2) * 0.997, min = Math.abs(l1 - l2) + 0.12 * (l1 + l2);
-      if (L > max) { B.addScaledVector(e, max / L - 1); A.copy(pos[h]).addScaledVector(e, max / L); e.multiplyScalar(max / L); L = max; } // 搆不到：整隻腳一起收
-      else if (L < min) { B.addScaledVector(e, min / L - 1); A.copy(pos[h]).addScaledVector(e, min / L); e.multiplyScalar(min / L); L = min; }
+      if (L > max || L < min) {
+        // 接近伸直時由肩帶或髖部補足距離，落腳點留在原來的位置。
+        const length = THREE.MathUtils.clamp(L, min, max);
+        const excess = 1 - length / Math.max(1e-6, L);
+        pos[h].addScaledVector(e, excess * drive);
+        B.addScaledVector(e, -excess * (1 - drive));
+        A.addScaledVector(e, -excess * (1 - drive));
+        e.subVectors(A, pos[h]);
+        L = length;
+      }
       const u0 = d.copy(c).normalize(), pole = c.copy(a).addScaledVector(u0, -a.dot(u0)).normalize();
       if (T.eo) (pole.z += T.eo * sd, pole.normalize());
       q2.setFromUnitVectors(u0, e.normalize());
@@ -144,6 +167,9 @@ export class Rig {
       rot[h].setFromUnitVectors(a.normalize(), d.copy(K).sub(pos[h]).normalize());
       rot[h + 1].setFromUnitVectors(b.normalize(), d.copy(A).sub(K).normalize());
       for (let i = 0; i < 4; i++) this.put(h + i);
+      const tone = this.hang ? .55 : 1; // 象腿的厚皮讓肌肉輪廓較不明顯
+      this.flex(h, tone * (.048*T.load + .031*T.swing));
+      this.flex(h+1, tone * (.026*T.load + .043*T.swing));
     }
   }
   /** 手臂多長（肩膀到手腕） */
