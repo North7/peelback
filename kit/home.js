@@ -1,5 +1,5 @@
 // 剝剝看的入口：展廳。一次看一台，像站在展台前；上面分類、下面一排縮圖，左右滑或按箭頭換下一台。
-// 之後每一類可以有好幾台（飛機好幾種、公車好幾種…），只要在 entry.js 的 CATALOG 多加一筆。
+// 分類只有兩大類（交通工具、動物）；看「全部」時縮圖也照這兩類分成兩組。加新的一台在 entry.js 的 CATALOG 多加一筆。
 import {L, H, HP, getLang, setLang} from './i18n.js';
 import {LOGO} from './logo.js';
 import {SITE_CREDITS, LINK} from './credits.js';
@@ -11,11 +11,11 @@ const STR = {
   look: ['走近看', 'Take a look'],
   layers: ['層', 'layers'],
   parts: ['個零件', 'parts'],
-  soon: ['即將推出', 'Coming soon'],
-  soonSay: ['這一類還在做，很快就會放上來。', 'We’re still building these. They’ll be here soon.'],
   more: ['更多', 'More'],
   unofficial: ['非官方作品', 'Unofficial'],
 };
+
+let keepCat = 'all'; // 從哪一類走進去的，回展廳時還在那一類
 
 /**
  * 畫出入口頁。cats：分類；items：每一台（{id, cat, no, brand, name, img, layers, parts}）。
@@ -26,8 +26,11 @@ export function startHome({cats, items, onOpen, lastId}) {
   const sig = {signal: ac.signal};
   const app = document.getElementById('app');
   const $ = (s) => app.querySelector(s);
-  const S = {cat: 'all', i: Math.max(0, items.findIndex((x) => x.id === lastId))};
+  const S = {cat: lastId ? keepCat : 'all', i: 0};
   const list = () => (S.cat === 'all' ? items : items.filter((x) => x.cat === S.cat));
+  // 上次看的不在這一類（例如直接改網址、從「比大小」走到別頁）就回到全部
+  if (lastId && !list().some((x) => x.id === lastId)) S.cat = 'all';
+  S.i = Math.max(0, list().findIndex((x) => x.id === lastId));
 
   app.innerHTML = `
 <div class="home">
@@ -39,7 +42,7 @@ export function startHome({cats, items, onOpen, lastId}) {
     </div>
   </header>
   <nav class="htabs" id="htabs" role="tablist"><span class="seg-ind"></span>
-    ${cats.map((c) => `<button role="tab" data-c="${c.id}" class="${c.soon ? 'soon' : ''}"><span></span></button>`).join('')}
+    ${cats.map((c) => `<button role="tab" data-c="${c.id}"><span></span></button>`).join('')}
   </nav>
   <section class="stage" id="stage">
     <div class="num" aria-hidden="true"><b id="hNum"></b><span id="hTot"></span></div>
@@ -79,10 +82,15 @@ export function startHome({cats, items, onOpen, lastId}) {
     on.scrollIntoView?.({inline: 'nearest', block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth'});
   };
   function renderStrip() {
-    const L2 = list();
-    $('#strip').innerHTML = L2.length
-      ? L2.map((x, i) => `<button class="th${i === S.i ? ' on' : ''}" data-i="${i}" aria-label="No.${x.no} ${L(...x.brand)} ${L(...x.name)}"><span class="no">No.${x.no}</span><img src="${x.img}" alt="" draggable="false"></button>`).join('')
-      : '';
+    const th = (x, i) => `<button class="th${i === S.i ? ' on' : ''}" data-i="${i}" aria-label="No.${x.no} ${L(...x.brand)} ${L(...x.name)}"><span class="no">No.${x.no}</span><img src="${x.img}" alt="" draggable="false"></button>`;
+    const L2 = list().map((x, i) => [x, i]);
+    // 每一類一組；只看一類時不用再寫一次類別名字（位置留著，換分類時上面的車才不會跳）
+    $('#strip').classList.toggle('one', S.cat !== 'all');
+    $('#strip').innerHTML = cats
+      .map((c) => [c, L2.filter(([x]) => x.cat === c.id)])
+      .filter(([, g]) => g.length)
+      .map(([c, g]) => `<div class="sgrp"><small>${HP(c.name)}</small><div>${g.map(([x, i]) => th(x, i)).join('')}</div></div>`)
+      .join('');
     for (const b of app.querySelectorAll('#strip .th')) b.onclick = () => go(+b.dataset.i - S.i);
     showThumb(true);
   }
@@ -97,18 +105,7 @@ export function startHome({cats, items, onOpen, lastId}) {
     const L2 = list();
     const hero = $('#hHero');
     const lab = $('#hLabel');
-    const cat = cats.find((c) => c.id === S.cat);
-    $('#stage').classList.toggle('empty', !L2.length);
     $('#hPrev').hidden = $('#hNext').hidden = L2.length < 2;
-    if (!L2.length) {
-      // 還沒推出的分類
-      $('#hNum').textContent = '—';
-      $('#hTot').textContent = '';
-      hero.innerHTML = `<div class="soonmark">${cat.icon}</div>`;
-      lab.innerHTML = `<small>${HP(cat.name)}</small><h1>${HP(STR.soon)}</h1><p class="meta">${HP(STR.soonSay)}</p>`;
-      animIn(hero, lab, dir, instant);
-      return;
-    }
     S.i = (S.i + L2.length) % L2.length;
     const x = L2[S.i];
     $('#hNum').textContent = x.no;
@@ -135,7 +132,7 @@ export function startHome({cats, items, onOpen, lastId}) {
     show(Math.sign(d) || 1);
   };
   function setCat(id) {
-    S.cat = id;
+    S.cat = keepCat = id;
     S.i = 0;
     for (const b of app.querySelectorAll('#htabs button')) b.setAttribute('aria-pressed', String(b.classList.toggle('on', b.dataset.c === id)));
     moveInd();
