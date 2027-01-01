@@ -7,8 +7,8 @@ import {GAIT, ACTS, ACT_IDS, ROAR, BEST, REACH, stride, phases, walkAt, sm} from
 import {pose0} from './rig.js';
 import {makeEnv} from '../penguin/env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
+import {DINO_ICON} from '../kit/icons.js';
 
-export const DINO_ICON = '<svg viewBox="0 0 24 24"><path d="M2.500 15.500c2.600.300 4.300-.600 5.700-2.300 1.300-1.600 2.900-2.500 4.900-2.500 1.500 0 2.300-.900 2.300-2.300V6.800c0-1.900 1.300-3.100 3.200-3.100h1.300c1 0 1.700.700 1.700 1.700v1.700h-3.400v1.300l2.600.400c-.500.900-1.300 1.300-2.500 1.400-.200 2.900-1.200 4.900-3.300 6.200l.500 4h-2.300l-1-3.300h-1.900l-.600 3.300H7.500l.300-4.200c-2.100.600-4 .300-5.300-.700z"/><path d="M18.200 5.900h.010"/></svg>';
 const ICONS = {
   walk: '<svg viewBox="0 0 24 24"><path d="M8 20.500c-1.500 0-2.500-.900-2.500-2.300 0-1.500 1-2.700 2.500-2.700s2.500 1.200 2.500 2.700c0 1.400-1 2.300-2.500 2.300zM5 14.300l-.800-2.800M8 13.800v-3.300M11 14.300l.800-2.800"/><path d="M16.500 12c-1.300 0-2.200-.800-2.200-2 0-1.300.900-2.300 2.200-2.300s2.200 1 2.200 2.300c0 1.200-.900 2-2.200 2zM14 6.600l-.600-2.300M16.500 6.200V3.500M19 6.600l.600-2.300"/></svg>',
   roar: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.200l4.300 3.700V5.800L7.200 9.500z"/><path d="M15 9.200c1.300 1.600 1.300 4 0 5.600M17.700 6.700c2.700 3 2.700 7.600 0 10.600"/></svg>',
@@ -452,7 +452,7 @@ const V = {
       F.amp = Math.abs((stop ? 0 : 1) - F.amp) < 0.01 ? (stop ? 0 : 1) : approach(F.amp, stop ? 0 : 1, stop ? 7 : 2.2, dt);
       const go = F.walk && !stop ? 1 : 0;
       F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, stop ? 9 : 2.6, dt);
-      const w = F.wk * flat * wob;
+      const w = F.wk * flat; // 減少動態時自己按了走路還是要走
       // 按了絕招／叫一聲：站好就開始
       if (F.do && !stop && (F.do.roar || F.wk < 0.05)) {
         F.act = {A: F.do.A, t: 0, s: Math.random() < 0.5 ? -1 : 1, big: true, roar: F.do.roar, n: 0};

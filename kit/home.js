@@ -19,13 +19,14 @@ let keepCat = 'all'; // 從哪一類走進去的，回展廳時還在那一類
 
 /**
  * 畫出入口頁。cats：分類；items：每一台（{id, cat, no, brand, name, img, layers, parts}）。
- * onOpen(id) 走進那一台。回傳 {dispose}。
+ * onOpen(id) 走進那一台；onDwell(id) 在這一台停了一下（先在背後準備它的檔案，按下去就不用等）。回傳 {dispose}。
  */
-export function startHome({cats, items, onOpen, lastId}) {
+export function startHome({cats, items, onOpen, onDwell, lastId}) {
   const ac = new AbortController();
   const sig = {signal: ac.signal};
   const app = document.getElementById('app');
   const $ = (s) => app.querySelector(s);
+  let dwell = 0;
   const S = {cat: lastId ? keepCat : 'all', i: 0};
   const list = () => (S.cat === 'all' ? items : items.filter((x) => x.cat === S.cat));
   // 上次看的不在這一類（例如直接改網址、從「比大小」走到別頁）就回到全部
@@ -115,6 +116,9 @@ export function startHome({cats, items, onOpen, lastId}) {
       <p class="meta"><b>${x.layers}</b>${H(L(STR.layers[0], ' ' + STR.layers[1]))}<i></i><b>${x.parts}</b>${H(L((x.unit || STR.parts)[0], ' ' + (x.unit || STR.parts)[1]))}</p>
       <button class="cta" id="hGo">${ICON2.layers}<span>${HP(STR.look)}</span></button>`;
     $('#hGo').onclick = () => onOpen(x.id);
+    // 一台一台快速翻過去的不抓；省流量模式不抓
+    clearTimeout(dwell);
+    if (!navigator.connection?.saveData) dwell = setTimeout(() => onDwell?.(x.id), 900);
     for (const b of app.querySelectorAll('#strip .th')) b.classList.toggle('on', +b.dataset.i === S.i);
     showThumb(instant);
     animIn(hero, lab, dir, instant);
@@ -168,6 +172,7 @@ export function startHome({cats, items, onOpen, lastId}) {
 
   return {
     dispose() {
+      clearTimeout(dwell);
       ac.abort();
       app.innerHTML = '';
     },

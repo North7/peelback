@@ -4,8 +4,8 @@ import {buildTrain, SEATS, R_WHEEL, SCALE, CAR_X, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {smooth, HP} from '../kit/app.js';
 import {creditLine} from '../kit/credits.js';
+import {TRAIN_ICON} from '../kit/icons.js';
 
-export const TRAIN_ICON = '<svg viewBox="0 0 24 24"><path d="M2.5 16.5h13.2c2.8 0 5.8-1.6 5.8-3.6 0-2.4-3.6-4.4-8.5-4.4H2.5z"/><path d="M2.5 12.2h10.8"/><path d="M15 9.2l2.3 2.6"/><path d="M2.5 20h19"/></svg>';
 const ICONS = {
   run: '<svg viewBox="0 0 24 24"><path d="M2.5 15.5h12.8c2.7 0 5.7-1.5 5.7-3.4 0-2.3-3.5-4.2-8.2-4.2H2.5z"/><path d="M3 19.5h4M10 19.5h4M17 19.5h4"/></svg>',
   power: '<svg viewBox="0 0 24 24"><path d="M13 2.5L6 13h5l-1 8.5 7-11h-5z"/></svg>',

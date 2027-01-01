@@ -1476,7 +1476,7 @@ ${
       gtao.enabled = perf.ao > 0;
       bloom.enabled = bl;
       $('#loading').classList.add('done');
-      later(() => $('#loading')?.remove(), 600);
+      later(() => $('#loading')?.remove(), 350);
       raf = requestAnimationFrame(tick);
       later(() => $('#hint').classList.add('gone'), 9000);
     });

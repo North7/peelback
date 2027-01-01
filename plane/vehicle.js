@@ -4,8 +4,8 @@ import {buildPlane, SCALE, preload} from './model.js';
 import {PARTS, SPEC, partText} from './data.js';
 import {smooth, approach, HP} from '../kit/app.js';
 import {creditLine} from '../kit/credits.js';
+import {PLANE_ICON} from '../kit/icons.js';
 
-export const PLANE_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.2.8 1.2 2v5l7.3 4.2v2l-7.3-2.2v4.6l2.3 1.7v1.6L12 20.3l-3.5 1.1v-1.6l2.3-1.7v-4.6l-7.3 2.2v-2l7.3-4.2v-5c0-1.2.4-2 1.2-2z"/></svg>';
 const ICONS = {
   takeoff: '<svg viewBox="0 0 24 24"><path d="M2.5 20h19"/><path d="M3.5 14.2l3.3 1.3 4.4-1.7-3.4-5.4 1.9-.7 5.9 4.4 4.3-1.6c1-.4 2 .3 1.6 1.2-.2.5-.7.9-1.2 1.1L7.6 17.8 3 16.2z"/></svg>',
   wing: '<svg viewBox="0 0 24 24"><path d="M2.5 15l19-6.5v3.2l-7.3 4.8H2.5z"/><path d="M14.2 16.5l2 3.5M10 16.5l1.2 3.5"/></svg>',

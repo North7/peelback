@@ -16,11 +16,11 @@
 - No.06 恐龍：六種可以換（暴龍、三角龍、劍龍、腕龍、伶盜龍、甲龍）→ `dino/`（專屬按鈕是「走路」、每一種的絕招、「叫一聲」「寶寶」「比大小」）
 - No.07 北極熊、No.08 卡皮巴拉、No.09 非洲象、No.10 黑猩猩：四個獨立的頁面，程式都在 `animal/`（專屬按鈕是「走路」、絕招、「叫一聲」「寶寶」「比大小」；絕招依序是站起來、泡水、噴水、敲樹根）
 
-加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `VEHICLES` 和 `CATALOG` 各加一筆（`cat` 選 `vehicle` 交通工具或 `animal` 動物；展廳只分這兩大類，不要一台開一類）。
+加新的一台：照 `plane/vehicle.js` 寫一份，在 `kit/entry.js` 的 `LOAD` 和 `CATALOG` 各加一筆、在 `tools/build.mjs` 的 `FIRST` 寫它一打開就要的 3D 檔（`cat` 選 `vehicle` 交通工具或 `animal` 動物；展廳只分這兩大類，不要一台開一類）。
 
 ## 部署
 
-`npm run build` 會直接寫好 `public/`（網頁＋`assets/app-雜湊.js`＋3D 資料），push 到 main，GitHub Actions 部署到 Cloudflare Pages
+`npm run build` 會直接寫好 `public/`（網頁＋`assets/` 裡拆開的程式 `app-`、`c-`＋3D 資料；走到哪一頁才下載哪一份，`full-雜湊.js` 是拆開的抓不到時用的整包），push 到 main，GitHub Actions 部署到 Cloudflare Pages
 （`.github/workflows/cloudflare.yml`，需要倉庫 Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）。
 
 ## 3D 模型的來源（姓名標示）

@@ -3,8 +3,8 @@ import {buildCar, R_TIRE, SCALE, preload} from './model.js';
 import {PARTS, SPEC, partText, tireCirc} from './data.js';
 import {smooth, HP} from '../kit/app.js';
 import {creditLine} from '../kit/credits.js';
+import {CAR_ICON} from '../kit/icons.js';
 
-export const CAR_ICON = '<svg viewBox="0 0 24 24"><path d="M3 15.5v-2.2c0-1 .6-1.8 1.6-2.1l2.4-.7 2.6-3a3 3 0 0 1 2.3-1h3.4a3 3 0 0 1 2.4 1.2l2.1 2.8 1 .4c.7.3 1.2 1 1.2 1.8v2.8"/><path d="M3 15.5h18"/><circle cx="7.3" cy="16.5" r="1.9"/><circle cx="16.7" cy="16.5" r="1.9"/><path d="M7.5 10.5h9.5"/></svg>';
 const ICONS = {
   drive: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.5 10.5h6.3M14.2 10.5h6.3M12 14.2V21"/></svg>',
   open: '<svg viewBox="0 0 24 24"><path d="M3 16.5h18M5 16.5l1.8-5h10.4l1.8 5"/><path d="M6.8 11.5L4 6.5M17.2 11.5l2.8-5" /><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>',

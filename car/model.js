@@ -339,7 +339,7 @@ function xHitter(meshes, y0, y1, z0, z1) {
         c.fromBufferAttribute(P, ic).applyMatrix4(o.matrixWorld);
         if (Math.max(a.y, b.y, c.y) < y0 || Math.min(a.y, b.y, c.y) > y1 || Math.max(a.z, b.z, c.z) < z0 || Math.min(a.z, b.z, c.z) > z1) continue;
         const la = new THREE.Vector3().fromBufferAttribute(P, ia), lb = new THREE.Vector3().fromBufferAttribute(P, ib), lc = new THREE.Vector3().fromBufferAttribute(P, ic);
-        tris.push({a: a.clone(), b: b.clone(), c: c.clone(), n: THREE.Triangle.getNormal(la, lb, lc, new THREE.Vector3()), side});
+        tris.push({a: a.clone(), b: b.clone(), c: c.clone(), n: THREE.Triangle.getNormal(la, lb, lc, new THREE.Vector3()), side, y0: Math.min(a.y, b.y, c.y) - 1e-5, y1: Math.max(a.y, b.y, c.y) + 1e-5, z0: Math.min(a.z, b.z, c.z) - 1e-5, z1: Math.max(a.z, b.z, c.z) + 1e-5});
       }
     }
   }
@@ -347,7 +347,9 @@ function xHitter(meshes, y0, y1, z0, z1) {
   return (o, d) => {
     ray.set(new THREE.Vector3(...o), new THREE.Vector3(...d).normalize());
     let best = null, bd = Infinity;
+    const flatX = !d[1] && !d[2], oy = o[1], oz = o[2]; // 沿著 x 射：y、z 不在三角形範圍裡的一定打不到，先跳過
     for (const t of tris) {
+      if (flatX && (oy < t.y0 || oy > t.y1 || oz < t.z0 || oz > t.z1)) continue;
       const r = t.side === THREE.BackSide ? ray.intersectTriangle(t.c, t.b, t.a, true, pt) : ray.intersectTriangle(t.a, t.b, t.c, t.side === THREE.FrontSide, pt);
       if (!r) continue;
       const dd = ray.origin.distanceTo(pt);
@@ -870,8 +872,9 @@ export function buildCar() {
     const move = (from, to, mats, test) => {
       shell[from] = (shell[from] || []).flatMap((o) => {
         if (!mats.includes(o.userData.mat)) return [o];
-        const {out, rest} = splitParts(o.geometry, test);
+        const cut = splitParts(o.geometry, test), out = cut.out;
         if (!out.attributes.position.count) return [o];
+        const rest = cut.rest;
         const m = mesh(out, o.material);
         m.castShadow = o.castShadow;
         if (to) (shell[to] ||= []).push(m);
@@ -903,8 +906,8 @@ export function buildCar() {
       move('doorR' + k, 'body', ['black_base'], (b) => b.min.x > -0.45 && b.max.x < -0.19 && b.min.y > 1.05 && Math.abs(mid(b, 'z')) < 0.7);
       // 車門的內飾板：原本和座椅連在一起、只有薄薄一片，和門的外皮之間是空的；換成照實車做的門邊和內飾板（car/door.js）
       for (const o of [...(shell.int_seats || [])]) {
-        const {out, rest} = splitParts(o.geometry, (b) => b.max.x - b.min.x > 2 && mid(b, 'z') * s > 0.6);
-        if (out.attributes.position.count) o.geometry = rest;
+        const cut = splitParts(o.geometry, (b) => b.max.x - b.min.x > 2 && mid(b, 'z') * s > 0.6);
+        if (cut.out.attributes.position.count) o.geometry = cut.rest;
       }
       const kit = {mat, mesh, merge, rbox, canvasTex, paint: shell['doorF' + k][0].material};
       shell['doorF' + k].push(...doorInner(false, s, kit));

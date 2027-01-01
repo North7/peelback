@@ -144,22 +144,32 @@ export function capOf({pts, c}, push = new THREE.Vector3()) {
   return g;
 }
 
-/** 依連在一起的塊把網格分成兩份：test(box) 為真的塊放到 out，其他留在 rest */
-export function splitParts(geo, test) {
-  const P = geo.attributes.position, I = geo.index, cnt = I ? I.count : P.count, {id} = weld(geo);
-  const par = [...Array(P.count).keys()];
+/** 網格裡哪些點連在一起（root：每個點屬於哪一塊，boxes：每一塊的外框）。同一份網格常常連續拆好幾次，算過就記住 */
+const blocks = new WeakMap();
+function blocksOf(geo) {
+  const P = geo.attributes.position, I = geo.index, old = blocks.get(geo);
+  if (old && old.P === P && old.I === I) return old;
+  const cnt = I ? I.count : P.count, {id} = weld(geo), par = new Int32Array(P.count).map((_, i) => i);
   const f = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
   const V = (t, j) => (I ? I.getX(t + j) : t + j);
   for (let t = 0; t + 2 < cnt; t += 3) { const r = f(id[V(t, 0)]); par[f(id[V(t, 1)])] = r; par[f(id[V(t, 2)])] = f(r); }
-  const boxes = new Map(), p = new THREE.Vector3();
+  const boxes = new Map(), p = new THREE.Vector3(), root = new Int32Array(P.count);
   for (let i = 0; i < P.count; i++) {
-    const r = f(id[i]);
+    const r = (root[i] = f(id[i]));
     (boxes.get(r) || boxes.set(r, new THREE.Box3()).get(r)).expandByPoint(p.fromBufferAttribute(P, i));
   }
+  const now = {P, I, root, boxes};
+  blocks.set(geo, now);
+  return now;
+}
+/** 依連在一起的塊把網格分成兩份：test(box) 為真的塊放到 out，其他留在 rest（用到哪一份才做哪一份）。拆之前不要直接改網格裡的點 */
+export function splitParts(geo, test) {
+  const I = geo.index, {root, boxes} = blocksOf(geo), cnt = I ? I.count : root.length;
+  const V = (t, j) => (I ? I.getX(t + j) : t + j);
   const hit = new Map([...boxes].map(([r, b]) => [r, !!test(b)]));
   const pick = (want) => {
     const idx = [];
-    for (let t = 0; t + 2 < cnt; t += 3) if (hit.get(f(id[V(t, 0)])) === want) idx.push(V(t, 0), V(t, 1), V(t, 2));
+    for (let t = 0; t + 2 < cnt; t += 3) if (hit.get(root[V(t, 0)]) === want) idx.push(V(t, 0), V(t, 1), V(t, 2));
     const g = new THREE.BufferGeometry();
     for (const [k, at2] of Object.entries(geo.attributes)) g.setAttribute(k, at2);
     g.setIndex(idx);
@@ -169,7 +179,10 @@ export function splitParts(geo, test) {
     o.computeBoundingSphere();
     return o;
   };
-  return {out: pick(true), rest: pick(false)};
+  return {
+    get out() { return pick(true); },
+    get rest() { return pick(false); },
+  };
 }
 
 /**

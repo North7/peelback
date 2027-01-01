@@ -7,8 +7,8 @@ import {GAIT, STRIDE, ACTS, ACT_IDS, footAt, bodyAt, zero} from './moves.js';
 import {waterLight, bubbles} from './water.js';
 import {makeEnv} from './env.js';
 import {smooth, approach, clamp01, HP, L} from '../kit/app.js';
+import {PENGUIN_ICON} from '../kit/icons.js';
 
-export const PENGUIN_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.8c-2.6 0-4.1 1.9-4.1 4.4 0 1.7-.5 2.9-1.3 4.6-.8 1.6-1.1 3-1.1 4.3 0 3 2.7 4.7 6.5 4.7s6.5-1.7 6.5-4.7c0-1.3-.300-2.7-1.1-4.3-.8-1.7-1.3-2.9-1.3-4.6 0-2.5-1.5-4.4-4.1-4.4z"/><path d="M12 10c-2.3 1.3-3.3 3.4-3.3 5.8 0 2 1.3 3.2 3.3 3.2s3.3-1.2 3.3-3.2c0-2.4-1-4.5-3.3-5.8z"/><path d="M10.8 6.9h2.4L12 8.6z"/></svg>';
 const ICONS = {
   walk: '<svg viewBox="0 0 24 24"><path d="M7.500 21v-8.500M7.500 21l-4-6.500M7.500 21l4-6.500M16.500 11.500V3M16.500 11.500l-4-6.500M16.500 11.500l4-6.500"/></svg>',
   swim: '<svg viewBox="0 0 24 24"><path d="M2.5 17.5c1.6 0 1.6 1.2 3.2 1.2s1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3.2-1.2 1.6 1.2 3.2 1.2 1.6-1.2 3-1.2"/><path d="M3.5 12.5c3-4 8-6 13-5l4 1.3-3.6 1.6c-3.4 2.6-8.4 3.8-13.4 2.1z"/><path d="M10.5 11.5l-2 3.2"/></svg>',
@@ -530,14 +530,17 @@ export default {
     /** 這一格站著、走路的姿勢 */
     const pose = (dt, k, flat, seeIn) => {
       const P = zero(), G = GAIT[S.variant], wob = still.matches ? 0 : 1;
-      if (F.walk && (S.layer || F.tall || F.swim || chickOn || flat < 0.999)) stopWalk();
+      // 剛從剝開的樣子按「走路」：身體還在合回去（flat 還不到 1），等合好再起步，不要把走路取消掉
+      if (F.walk && (S.layer || F.tall || F.swim || chickOn)) stopWalk();
+      // 系統開了「減少動態」：平常站著不晃，但自己按了走路還是要走
+      const mv = F.walk || F.wk > 0 ? 1 : wob;
       // 滑行：走 9 秒、滑 6 秒
       F.walkT = F.walk && F.wk > 0.5 ? F.walkT + dt : F.walk ? F.walkT : 0;
-      const lie = F.walk && slides() && wob && F.walkT % 16 > 9.5;
+      const lie = F.walk && slides() && F.walkT % 16 > 9.5;
       F.slK = Math.min(1, Math.max(0, F.slK + (dt / (lie ? 0.75 : 1.0)) * (lie ? 1 : -1) * (F.next ? 2 : 1)));
       F.sl = smooth(F.slK) * flat * (1 - k);
       F.slT = F.slK > 0 ? F.slT + dt : 0;
-      const go = F.walk && F.k < 0.1 ? 1 : 0;
+      const go = F.walk && F.k < 0.1 && flat > 0.999 ? 1 : 0;
       F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, F.next ? 9 : 4, dt);
       const w = F.wk * (1 - F.sl) * flat * (1 - k);
       // 站著時隔一兩秒就做一件事，不連續做同一件
@@ -566,9 +569,9 @@ export default {
       // 走路／原地踏步
       const step = Math.max(w, P.march * 0.8);
       const before = F.ph;
-      if (step > 0.001 && wob) F.ph += dt * G.cad * (0.35 + 0.65 * step);
+      if (step > 0.001 && mv) F.ph += dt * G.cad * (0.35 + 0.65 * step);
       const v = STRIDE * G.cad * (0.35 + 0.65 * step) * w; // 公尺／秒
-      F.wx += dt * 4 * (v + (F.sl * F.wk * (0.52 + 0.16 * Math.sin(F.slT * 7.5)))) * wob;
+      F.wx += dt * 4 * (v + (F.sl * F.wk * (0.52 + 0.16 * Math.sin(F.slT * 7.5)))) * mv;
       if (step > 0.001) {
         bodyAt(F.ph, G, bd);
         P.roll += bd.roll * step;
@@ -586,7 +589,7 @@ export default {
       }
       if (F.sl > 0) P.open += 0;
       // 腳留在地上：身體怎麼斜，腳都照地面的位置放（換算回身體裡面的座標）
-      const plant = (1 - k) * (1 - F.sl) * flat * wob;
+      const plant = (1 - k) * (1 - F.sl) * flat * mv;
       F.plant = plant;
       if (plant > 0.001) {
         mR.makeRotationFromEuler(model.att.rotation.clone().set(P.roll, P.twist, P.lean)).transpose();
@@ -685,7 +688,7 @@ export default {
         const k = smooth(F.k) * flat;
 
         // ---- 姿勢 ----
-        const wob = still.matches ? 0 : 1;
+        const wob = still.matches && !F.swim && F.k < 0.01 ? 0 : 1; // 減少動態：自己按了游泳還是要游
         const seeIn = S.xrayK > 0.01 || ex > 0.002 || S.layer > 0;
         const P = pose(dt, k, flat, seeIn);
         const sl = F.sl, a = (-90 + F.pitch * k) * DEG * Math.min(1, k + sl) + (sl ? 0.06 * Math.sin(F.slT * 7.5) * sl : 0);

@@ -158,14 +158,18 @@ export function doorInner(rear, side, {mat, mesh, merge, rbox, canvasTex, paint}
     add(finish(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.0028, 6)), mat.lamp('#7fb3ff', 'ambient', 2.6));
   }
   /** 門板面上 (x, y) 那一點的 z：從 u、v 反推 */
+  const zW = et(1)[0] - et(0)[0], zH = c11[1] - c10[1], zMemo = new Map();
   const zAt = (x, y) => {
+    const key = x + ',' + y, old = zMemo.get(key); // 扶手一圈 19 點問的是同一個位置
+    if (old !== undefined) return old;
     let u = 0.5, v = 0.5, p;
     for (let k = 0; k < 14; k++) {
       p = surf(u, v);
-      const w = et(1)[0] - et(0)[0], hh = c11[1] - c10[1];
-      u = Math.min(1, Math.max(0, u + (x - p[0]) / w));
-      v = Math.min(1, Math.max(0, v + (y - p[1]) / hh));
+      const u2 = Math.min(1, Math.max(0, u + (x - p[0]) / zW)), v2 = Math.min(1, Math.max(0, v + (y - p[1]) / zH));
+      if (u2 === u && v2 === v) break; // 不會再動了
+      (u = u2), (v = v2);
     }
+    zMemo.set(key, p[2]);
     return p[2];
   };
 
