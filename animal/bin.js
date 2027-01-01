@@ -1,7 +1,7 @@
 // 把 animal/sk/*.bin 拆開：頭 4 個位元組是目錄長度，接著 JSON 目錄，後面是一段段頂點資料（高低位元組分開、存差值，壓得比較小）。
 // 皮膚只存右半邊，左半邊在這裡鏡射出來：右邊的點 0～n-1，左邊的是 n～2n-1。
-const mir = (b) => (b >= 11 && b < 15 ? b + 4 : b >= 15 && b < 19 ? b - 4 : b >= 19 && b < 24 ? b + 5 : b >= 24 && b < 29 ? b - 5 : b === 37 || b === 38 ? b + 2 : b === 39 || b === 40 ? b - 2 : b);
-export function openBin(raw) {
+export function openBin(raw) { // 會整段搬到背後去算（kit/work.js），不能用到外面的東西
+  const mir = (b) => (b >= 11 && b < 15 ? b + 4 : b >= 15 && b < 19 ? b - 4 : b >= 19 && b < 24 ? b + 5 : b >= 24 && b < 29 ? b - 5 : b === 37 || b === 38 ? b + 2 : b === 39 || b === 40 ? b - 2 : b);
   const n0 = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n0))), base = 4 + n0;
   const at = ([o, l]) => raw.subarray(base + o, base + o + l);
   const i16 = (r, n) => { const a = at(r), out = new Uint16Array(n * 3); for (let c = 0; c < 3; c++) for (let k = 0, v = 0, o = c * n * 2; k < n; k++) { v = (v + a[o + k] + (a[o + n + k] << 8)) & 65535; out[k * 3 + c] = v; } return out; };

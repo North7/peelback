@@ -246,6 +246,15 @@ export default {
       if (!F.mo && (settled() || quick || still.matches)) startKind(); // 走到一半、正在做動作：先站好再變
       sound.whoosh(true);
     };
+    // 另外幾種先在背後一隻一隻準備好，按下去才不用等（省流量模式不先抓）
+    later(async () => {
+      if (navigator.connection?.saveData) return;
+      for (const id of ORDER) {
+        if (F.dead) return;
+        await model.loadSpecies(id).catch(() => {});
+        await new Promise((r) => later(r, 250));
+      }
+    }, 2000);
     // 從現在這隻慢慢變成下一隻，高矮照真的比例：
     // 換成矮的，先原地縮小，鏡頭再靠近；換成高的，鏡頭先退遠，再看牠長高。（鏡頭遠近＝企鵝和地面一起縮放）
     const startKind = () => {

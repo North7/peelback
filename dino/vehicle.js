@@ -70,7 +70,7 @@ const V = {
   XRAY_K: {head: 1, eyes: 0.6, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, horns: 0.55, frill: 0.8, plates: 0.6, spikes: 0.5, feathers: 0.85, armor: 0.9, club: 0.6, sickle: 0.2, baby: 0,
     backMuscle: 0.93, tailMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93},
   sun: {pos: [8, 11, -4], ext: 8.5, intensity: 3.52, fill: 0.30, env: 0.57},
-  ao: 0.16,
+  ao: 0.16, autoAO: false, // 樹和草太多：陰影效果開了一定太慢又關掉，白白卡兩秒多，所以不試
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
   cam: {min: 1.4, max: 60, get home() { return phone() ? [0.80, 0.15, -0.58] : [0.60, 0.13, -0.79]; }, explode: [0.55, 0.26, -0.8], r: [2.1, 1.6], rh: [4.6, 2.0], target: (ex = 0) => [midX * (1 - ex), tall * (tall > 5 ? 0.55 : 0.48) + 0.3 * ex, 0], tight: true},
@@ -177,7 +177,9 @@ const V = {
       moveInd();
       let B;
       try {
-        B = await model.load(id);
+        const b = kindBtns.find((x) => x.dataset.v === id);
+        b.style.setProperty('--p', 0);
+        B = await model.load(id, (f) => b.style.setProperty('--p', f));
       } catch {
         // 下載失敗：按鈕跳回原來那一種
         if (want !== id) return;
@@ -196,6 +198,15 @@ const V = {
       if (!F.mo && (settled() || quick || still.matches)) startKind(); // 走到一半、正在做動作：先站好再變
       sound.whoosh(true);
     };
+    // 另外五種先在背後一隻一隻準備好，按下去才不用等（省流量模式不先抓）
+    later(async () => {
+      if (navigator.connection?.saveData) return;
+      for (const id of ORDER) {
+        if (F.dead) return;
+        await model.load(id).catch(() => {});
+        await new Promise((r) => later(r, 250));
+      }
+    }, 1500);
     // 從現在這隻慢慢變成下一隻，大小照真的比例：
     // 換成小的，先原地縮小，鏡頭再靠近；換成大的，鏡頭先退遠，再看牠長大。（鏡頭遠近＝恐龍和地面一起縮放）
     const startKind = () => {
@@ -242,7 +253,7 @@ const V = {
     const stepKind = (dt) => {
       const m = F.mo;
       m.t += Math.min(dt, 0.05) * (F.next ? 3 : 1); // 又按了別種：快一點變完
-      const flyAt = m.grow ? 0 : m.morph + m.hold, morphAt = m.grow ? m.fly + m.hold * 0.5 : 0;
+      const flyAt = m.grow ? 0 : m.morph + m.hold, morphAt = m.grow ? m.fly * 0.5 : 0; // 鏡頭退到一半就開始長大，不要等
       const fly = smooth(clamp01((m.t - flyAt) / m.fly)), e = smooth(clamp01((m.t - morphAt) / m.morph));
       const at = (k) => m.r ** k;
       model.morphStep(e);
@@ -251,7 +262,7 @@ const V = {
       model.root.scale.setScalar(m.grow ? at(fly - e) : at(e - fly));
       place.root.scale.setScalar(m.grow ? (m.set ? 1 : at(fly)) : m.set ? at(1 - fly) : 1);
       F.ground = smooth(clamp01((Math.abs(e - 0.5) - 0.04) / 0.3)); // 樹在中間換：舊的收掉、新的長出來
-      if (m.t >= m.morph + m.fly + m.hold) endKind();
+      if (m.t >= (m.grow ? morphAt + m.morph + 0.05 : m.morph + m.fly + m.hold)) endKind();
     };
     for (const b of kindBtns)
       b.addEventListener('click', () => {
@@ -449,9 +460,9 @@ const V = {
       const P = pose0(), G = GAIT[S.variant], R = REACH[S.variant], h = H(), free = model.B.d.free, wob = still.matches ? 0 : 1;
       if (F.walk && (S.layer || F.tall || babyOn)) stopWalk();
       const stop = F.mo || F.next;
-      F.amp = Math.abs((stop ? 0 : 1) - F.amp) < 0.01 ? (stop ? 0 : 1) : approach(F.amp, stop ? 0 : 1, stop ? 7 : 2.2, dt);
+      F.amp = Math.abs((stop ? 0 : 1) - F.amp) < 0.01 ? (stop ? 0 : 1) : approach(F.amp, stop ? 0 : 1, stop ? 16 : 2.2, dt); // 換別種時很快站好，按下去馬上看得到開始變
       const go = F.walk && !stop ? 1 : 0;
-      F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, stop ? 9 : 2.6, dt);
+      F.wk = Math.abs(go - F.wk) < 0.01 ? go : approach(F.wk, go, stop ? 18 : 2.6, dt);
       const w = F.wk * flat; // 減少動態時自己按了走路還是要走
       // 按了絕招／叫一聲：站好就開始
       if (F.do && !stop && (F.do.roar || F.wk < 0.05)) {

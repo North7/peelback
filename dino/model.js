@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import {loadBins} from '../kit/load.js';
 import {openBin} from './bin.js';
+import {breathe, offload} from '../kit/work.js';
 import {Rig, pose0} from './rig.js';
-import {materials, fuzz, U} from './skin.js';
+import {materials, fuzz, U, warmTextures} from './skin.js';
+import {warmLeaves} from './scene.js';
 import {limbMuscles, prepareTissue, tissueAttributes} from './tissue.js';
 import {KINDS, ORDER} from './kinds.js';
 import TREX from './sk/trex.bin';
@@ -15,14 +17,22 @@ import RAPTOR from './sk/raptor.bin';
 import ANKYLO from './sk/ankylo.bin';
 
 const BIN = {trex: TREX, trike: TRIKE, stego: STEGO, brachio: BRACHIO, raptor: RAPTOR, ankylo: ANKYLO};
-const ready = {};
+const ready = {}, busy = {};
 /** 拆開一種恐龍的檔案；同一種只做一次 */
 async function get(id, onp) {
   if (ready[id]) return onp?.(1), ready[id];
   const [raw] = await loadBins([BIN[id]], onp);
-  return (ready[id] ||= prepare(openBin(raw)));
+  // 拆檔在背後做，整理的部分切成小段：下載別種的時候，眼前這隻照樣動
+  return (ready[id] ||= await (busy[id] ||= offload(openBin, raw).then(prepare).finally(() => delete busy[id])));
 }
-export const preload = (onp) => get(ORDER[0], onp);
+/** 換種類用：連肌肉怎麼動也先算好，按下去就能開始變 */
+async function load(id, onp) {
+  const B = await get(id, onp);
+  await breathe();
+  B.tissue ||= prepareTissue(B);
+  return B;
+}
+export const preload = (onp) => Promise.all([get(ORDER[0], onp), warmTextures(), warmLeaves()]);
 
 const SKIN = ['tail', 'back', 'belly', 'head', 'legs', 'arms'];
 // 每一塊：[零件, 材質, 左右分開]。沒有的那幾種就是空的
@@ -72,7 +82,7 @@ function coarse(P, index, h) {
   for (let k = 0; k < index.length; k += 3) { const a = of(index[k]), b = of(index[k + 1]), c = of(index[k + 2]); if (a !== b && b !== c && a !== c) out.push(a, b, c); }
   return new Uint32Array(out);
 }
-function prepare(d) {
+async function prepare(d) {
   const B = {id: d.id, d, geo: {}, A: {skin: attrs(d.skin)}, src: {}};
   tissueAttributes(B.A.skin);
   // 背上的骨片：長在尾巴上的歸尾巴，拆開的時候才會一起走
@@ -83,14 +93,16 @@ function prepare(d) {
     bk.i = new Uint32Array(a);
     d.feats.push({...bk, part: 'tail', i: new Uint32Array(t)});
   }
-  for (const m of [...d.feats, ...d.ins]) { B.A[m.part + '/' + m.mat] = attrs(m); B.src[m.part + '/' + m.mat] = m; }
+  for (const m of [...d.feats, ...d.ins]) { await breathe(); B.A[m.part + '/' + m.mat] = attrs(m); B.src[m.part + '/' + m.mat] = m; }
   for (const name of limbMuscles) {
     const mesh = B.A[name + '/muscle'];
     if (mesh) tissueAttributes(mesh);
+    await breathe();
   }
   for (const [part, mat] of SLOTS) {
     const key = part + '/' + mat, A = mat === 'skin' ? B.A.skin : B.A[key], i = mat === 'skin' ? d.skin.parts[part] : B.src[key]?.i;
     if (!A) continue;
+    await breathe();
     let list = [i];
     if (SPLIT.has(part)) list = part === 'lungs' || part === 'airSacs' ? lumps(i, A.position.array) : halves(i, A.position.array);
     if (part === 'teeth') { const u = [], l = []; for (let k = 0; k < i.length; k += 3) (B.src[key].b[i[k] * 4] === 9 ? l : u).push(i[k], i[k + 1], i[k + 2]); list = [new Uint32Array(u), new Uint32Array(l)]; }
@@ -242,6 +254,7 @@ export function buildDino() {
   fuzzy.bindMode = 'detached';
   fuzzy.bind(rig.skeleton, I4);
   fuzzy.frustumCulled = false;
+  fuzzy.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); // 不給的話，第一次出現時會一點一點去量，卡一下
   fuzzy.receiveShadow = true;
   fuzzy.raycast = () => {};
   fuzzy.userData.noAO = true;
@@ -390,7 +403,7 @@ export function buildDino() {
 
   const api = {
     root, parts, pieces, rig, baby, slots, fuzzy, NF, hold, U,
-    load: get, buildSmall, setBaby, morphStart, morphStep, morphEnd, recentre,
+    load, buildSmall, setBaby, morphStart, morphStep, morphEnd, recentre,
     get kind() { return cur.id; },
     get B() { return cur; },
     get morphing() { return !!mo; },

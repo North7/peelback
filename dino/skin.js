@@ -1,11 +1,13 @@
 // 恐龍的表面：鱗片和皺褶的貼圖（網頁打開時算出來）、皮膚、眼睛、羽毛、角、骨頭、肌肉的材質。
 import * as THREE from 'three';
 import {furry} from '../penguin/fur.js';
+import {offload} from '../kit/work.js';
 
 // 可平鋪的高度場。鱗片用不等大的圓頂，皮褶用拉長的多層噪聲，兩者的走向分開控制。
 // RG 保存坡度，B 保存高度，A 保存角質色差或細粒。縮小時讓 mipmap 一起濾掉微小凹凸。
 const N = 512;
-function relief(scales, seed) {
+/** 只算數字，不碰 three.js：可以搬到背後去算（kit/work.js） */
+function relief(scales, seed, N) {
   let r=seed;
   const rnd=()=> (r=r*16807%2147483647)/2147483647;
   const noise=Float32Array.from({length:N*N},rnd);
@@ -57,6 +59,9 @@ function relief(scales, seed) {
     const s=126/Math.sqrt(.17+dx*dx+dy*dy);
     D[4*i]=Math.round(128+dx*s); D[4*i+1]=Math.round(128+dy*s); D[4*i+2]=255*H[i];
   }
+  return D;
+}
+function texOf(D) {
   const t=new THREE.DataTexture(D,N,N);
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
   t.magFilter=THREE.LinearFilter;
@@ -77,9 +82,11 @@ export const U = {
   uFace: {value: new THREE.Vector3(90, 91, 2)}, uBeak: {value: new THREE.Vector3(90, 0, 0)}, // 臉從哪裡到哪裡，鱗片慢慢變小
 };
 export function textures() {
-  U.uScales.value ||= relief(true, 11);
-  U.uFolds.value ||= relief(false, 29);
+  U.uScales.value ||= texOf(relief(true, 11, N));
+  U.uFolds.value ||= texOf(relief(false, 29, N));
 }
+/** 下載 3D 資料的同時先在背後算好，打開時就不會停住 */
+export const warmTextures = () => U.uFolds.value || Promise.all([offload(relief, true, 11, N), offload(relief, false, 29, N)]).then(([a, b]) => { U.uScales.value ||= texOf(a); U.uFolds.value ||= texOf(b); });
 
 export const patch = (m, key, {vert = '', vbegin = '', frag = '', color = '', normal = '', rough = '', uni = {}, end = ''}) => {
   m.onBeforeCompile = (sh) => {

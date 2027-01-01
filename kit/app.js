@@ -246,7 +246,8 @@ ${
   // ---------- 場景 ----------
   const canvas = $('#gl');
   // 畫質自動調整：cap 解析度上限；ao 環境遮蔽要不要開（0／1，淡入淡出）；step 量到第幾輪（見每格最後）
-  const perf = {t: 0, d: [], step: 0, last: 0, cap: 2, ao: 0};
+  const perf = {t: 0, d: [], step: 0, last: 0, cap: 2, ao: 0, probe: null};
+  const AO_KEY = 'peelback.noao.' + V.id, noAO = () => { try { return sessionStorage.getItem(AO_KEY); } catch { return null; } };
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'}); // 邊緣平滑在後製的畫面（target）做，畫布自己不用再做一次
   renderer.debug.checkShaderErrors = location.search.includes('perf'); // 逐個檢查著色器會讓主執行緒停下來等顯示卡
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -1338,7 +1339,7 @@ ${
           const avg = ds.reduce((a, b) => a + b, 0) / ds.length;
           if (location.search.includes('perf')) console.log('[perf]', perf.step, (avg * 1000).toFixed(1), 'ms', 'ao', perf.ao, 'dpr', renderer.getPixelRatio().toFixed(2));
           if (perf.step === 0) {
-            if (avg < 1 / 50) perf.ao = 1;
+            if (avg < 1 / 50) { if (V.autoAO !== false && !noAO()) (perf.ao = 1), (perf.probe = []); }
             else if (avg > 1 / 28 && renderer.getPixelRatio() > 1) {
               perf.cap = 1;
               resize();
@@ -1354,8 +1355,20 @@ ${
           perf.d = [];
         }
       }
+      // 環境遮蔽剛打開時先不顯示，只量幾格：太慢馬上收掉（這次瀏覽不再試這一台），不要等一秒多才發現，那段時間整個畫面會卡
+      if (perf.probe && raw > 0) {
+        const p = perf.probe;
+        p.push(raw);
+        // 只看最近 8 格（剛打開的前幾格，顯示卡還沒塞車，會看起來很快）
+        const ds = p.slice(-8).sort((a, b) => a - b), avg = ds.slice(0, -1).reduce((a, b) => a + b, 0) / (ds.length - 1);
+        if (p.length >= 10 && avg > 1 / 40) {
+          perf.ao = gtao.blendIntensity = 0;
+          perf.probe = null;
+          try { sessionStorage.setItem(AO_KEY, 1); } catch {}
+        } else if (p.length >= 36) perf.probe = null;
+      }
       // 環境遮蔽淡入淡出
-      gtao.blendIntensity += (perf.ao - gtao.blendIntensity) * (1 - Math.exp(-dt * 4));
+      if (!perf.probe) gtao.blendIntensity += (perf.ao - gtao.blendIntensity) * (1 - Math.exp(-dt * 4));
       gtao.enabled = perf.ao > 0 || gtao.blendIntensity > 0.01;
     }
     draw();

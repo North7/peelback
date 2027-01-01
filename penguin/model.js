@@ -1112,7 +1112,9 @@ export function buildPenguin() {
     morphStep(0);
   };
   /** 下載一種企鵝的資料（貼圖也先解好，換的時候才不會閃一下舊的花紋） */
-  const loadSpecies = async (id) => {
+  const coming = {};
+  const loadSpecies = (id) => (coming[id] ||= fetchSpecies(id).finally(() => delete coming[id])); // 背後正在抓的，按下去就接著等同一份
+  const fetchSpecies = async (id) => {
     if (id === 'emperor') return null;
     const F = FILES[id];
     const wait = (u, srgb) => new Promise((ok, no) => {

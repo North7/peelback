@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import {loadBins} from '../kit/load.js';
 import {openBin} from './bin.js';
+import {offload} from '../kit/work.js';
+import {warmTextures} from '../dino/skin.js';
+import {warmLeaves} from '../dino/scene.js';
 import {Rig, pose0} from './rig.js';
 import {materials, furMaterial, furWeights, furGeo, U, phone} from './skin.js';
 import {KINDS, has} from './kinds.js';
@@ -12,13 +15,13 @@ import ELEPH from './sk/eleph.bin';
 import CHIMP from './sk/chimp.bin';
 
 const BIN = {bear: BEAR, capy: CAPY, eleph: ELEPH, chimp: CHIMP};
-const ready = {};
+const ready = {}, busy = {};
 async function get(id, onp) {
   if (ready[id]) return onp?.(1), ready[id];
   const [raw] = await loadBins([BIN[id]], onp);
-  return (ready[id] ||= prepare(openBin(raw)));
+  return (ready[id] ||= await (busy[id] ||= offload(openBin, raw).then(prepare).finally(() => delete busy[id])));
 }
-export const preload = (id, onp) => get(id, onp);
+export const preload = (id, onp) => Promise.all([get(id, onp), warmTextures(), id === 'bear' || warmLeaves()]);
 
 const SKIN = ['head', 'back', 'belly', 'arms', 'legs', 'ears', 'tail', 'trunk'];
 const SLOTS = [

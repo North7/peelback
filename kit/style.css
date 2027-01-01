@@ -977,6 +977,7 @@ html:not([data-lang="en"]) .icopy h1 .ln { white-space: nowrap; }
 .kinds .variant { flex: none; pointer-events: auto; }
 .kinds .variant button { padding: 0 13px; }
 .kinds .variant button.busy { animation: busy 0.9s ease-in-out infinite; }
+.kinds .variant button.busy::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 3px; background: currentColor; transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform 0.2s; }
 @keyframes busy { 50% { opacity: 0.45; } }
 .tall .stack, .tall .hint, .tall .labels { opacity: 0; pointer-events: none; }
 .tallnames { position: absolute; inset: 0; pointer-events: none; }

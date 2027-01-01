@@ -20,7 +20,7 @@
 
 ## 部署
 
-`npm run build` 會直接寫好 `public/`（網頁＋`assets/` 裡拆開的程式 `app-`、`c-`＋3D 資料；走到哪一頁才下載哪一份，`full-雜湊.js` 是拆開的抓不到時用的整包），push 到 main，GitHub Actions 部署到 Cloudflare Pages
+`npm run build` 會直接寫好 `public/`（網頁＋`assets/` 裡拆開的程式 `app-`、`c-`＋3D 資料；走到哪一頁才下載哪一份，`full-雜湊.js` 是拆開的抓不到時用的整包）。拆檔、算貼圖這種會卡住畫面的工作放在背後做（`kit/work.js` 的 `offload`，傳進去的函式不能用到外面的變數）；恐龍和企鵝打開後，其他種類會先在背後下載好，按切換才不用等，push 到 main，GitHub Actions 部署到 Cloudflare Pages
 （`.github/workflows/cloudflare.yml`，需要倉庫 Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）。
 
 ## 3D 模型的來源（姓名標示）

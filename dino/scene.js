@@ -1,6 +1,7 @@
 // 恐龍住的地方：照化石地層裡找到的植物做。地獄溪（開花的樹、針葉樹、蕨）、莫里遜（蕨、木賊、蘇鐵、樹蕨、南洋杉、銀杏）、德加多克他（沙丘和矮灌木）。
 // 那時候還沒有草原，所以地上都是泥土、落葉和蕨，不畫草。單位是場景單位，u＝一公尺有幾個單位。
 import * as THREE from 'three';
+import {offload} from '../kit/work.js';
 import {rockGeo, rocky, stones} from '../penguin/scene.js';
 
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -181,8 +182,7 @@ const wrapX = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
 const ss = THREE.MathUtils.smoothstep;
 /** 葉子圖：闊葉、針葉、銀杏各四種。只在第一次用到時畫一次；存的是「離葉子邊緣多遠」，放大縮小邊緣都是利的 */
 let leafTex = null;
-function leafMap() {
-  if (leafTex) return leafTex;
+function leafBytes() { // 只算數字：可以搬到背後去算
   const N = 160, W = N * 4, H = N * 3, D = new Uint8Array(W * H * 4), h1 = (x) => { const v = Math.sin(x * 127.1) * 43758.5453; return v - Math.floor(v); }, cl = (v) => Math.min(1, Math.max(0, v));
   const ell = (x, y, cx, cy, a, l, w) => { x -= cx; y -= cy; const X = x * Math.cos(a) + y * Math.sin(a), Y = -x * Math.sin(a) + y * Math.cos(a), k = Y / l; return Math.abs(X) - w * Math.sqrt(Math.max(0, k * (1 - k))) * 2 * (1.25 - 0.5 * k) + Math.max(0, Math.abs(Y - l / 2) - l / 2) * 4; };
   for (let ty = 0; ty < 3; ty++) for (let v = 0; v < 4; v++) {
@@ -204,6 +204,13 @@ function leafMap() {
       D[o + 3] = 255;
     }
   }
+  return {D, W, H};
+}
+/** 下載的時候先在背後畫好葉子 */
+export const warmLeaves = () => leafTex || offload(leafBytes).then((x) => void leafMap(x));
+function leafMap(x) {
+  if (leafTex) return leafTex;
+  const {D, W, H} = x || leafBytes();
   leafTex = new THREE.DataTexture(D, W, H);
   leafTex.magFilter = THREE.LinearFilter;
   leafTex.minFilter = THREE.LinearMipmapLinearFilter;

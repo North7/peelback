@@ -81,7 +81,7 @@ const V = {
   XRAY_K: {head: 1, eyes: 0.6, ears: 1, mouth: 1, belly: 1, back: 1, tail: 1, legs: 1, arms: 1, trunk: 1, tusks: 0.4, claws: 0.2, baby: 0, fat: 1,
     backMuscle: 0.93, neckMuscle: 0.93, bellyMuscle: 0.95, thighMuscle: 0.93, calfMuscle: 0.93, armMuscle: 0.93, jawMuscle: 0.93, trunkMuscle: 0.9},
   sun: {pos: [4, 9, -9], ext: 8.5, intensity: 2.72, fill: 0.41, env: 0.58},
-  ao: 0.16,
+  ao: 0.16, autoAO: false, // 樹和草太多：陰影效果開了一定太慢又關掉，白白卡兩秒多，所以不試
   groundMarks: '',
   groundFade: ['0.6, 0.6', '4.5, 15.0'],
   cam: {min: 1.4, max: 60, get home() { return phone() ? [0.80, 0.15, -0.58] : [0.60, 0.13, -0.79]; }, explode: [0.55, 0.26, -0.8], r: [2.1, 1.6], rh: [4.6, 2.0], target: (ex = 0) => [midX * (1 - ex), tall * 0.48 + 0.3 * ex, 0], tight: true},
